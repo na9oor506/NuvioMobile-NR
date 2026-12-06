@@ -517,7 +517,16 @@ actual object PluginRepository {
     ): Pair<PluginRepositoryItem, List<PluginScraper>> {
         val storageProfileId = currentProfileId
         return withContext(Dispatchers.Default) {
-            val payload = httpGetText(manifestUrl)
+            val payload = try {
+                httpGetText(manifestUrl)
+            } catch (error: Throwable) {
+                if (manifestUrl.substringBefore("?").endsWith("/manifest.json", ignoreCase = true)) {
+                    val repoFallback = manifestUrl.substringBefore("?").removeSuffix("/manifest.json") + "/repo.json"
+                    val external = tryFetchExternalRepository(repoFallback, previousScrapers)
+                    if (external != null) return@withContext external
+                }
+                throw error
+            }
             val manifest = runCatching { PluginManifestParser.parse(payload) }.getOrNull()
             if (manifest == null) {
                 val external = tryFetchExternalRepository(manifestUrl, previousScrapers)
@@ -776,7 +785,7 @@ actual object PluginRepository {
         val withoutFragment = normalizedScheme.substringBefore("#")
         val query = withoutFragment.substringAfter("?", "")
         val path = withoutFragment.substringBefore("?").trimEnd('/')
-        val manifestPath = if (path.endsWith("/manifest.json")) path else "$path/manifest.json"
+        val manifestPath = if (path.endsWith(".json", ignoreCase = true)) path else "$path/manifest.json"
         return if (query.isEmpty()) manifestPath else "$manifestPath?$query"
     }
 
