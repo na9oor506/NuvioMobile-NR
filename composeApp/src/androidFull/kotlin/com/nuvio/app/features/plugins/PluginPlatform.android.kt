@@ -10,8 +10,11 @@ internal object PluginStorage {
 
     private var preferences: SharedPreferences? = null
     private var scraperCodeStore: PluginScraperCodeFileStore? = null
+    internal var appContext: Context? = null
+        private set
 
     fun initialize(context: Context) {
+        appContext = context.applicationContext
         preferences = context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
         scraperCodeStore = PluginScraperCodeFileStore(context.filesDir.resolve(scraperCodeDirectoryName))
     }

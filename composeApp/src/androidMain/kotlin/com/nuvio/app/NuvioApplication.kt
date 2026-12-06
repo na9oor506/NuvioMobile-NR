@@ -12,6 +12,7 @@ import coil3.request.CachePolicy
 import coil3.request.crossfade
 import coil3.svg.SvgDecoder
 import com.nuvio.app.core.network.NetworkErrorInterceptor
+import com.nuvio.app.core.network.dpi.SmartDpiManager
 import com.nuvio.app.core.poster.CustomPosterFallbackInterceptor
 import com.nuvio.app.features.servers.plex.PlexArtworkInterceptor
 import com.nuvio.app.features.servers.silo.SiloArtworkInterceptor
@@ -25,6 +26,12 @@ import io.ktor.client.engine.okhttp.OkHttp
  * before MainActivity.onCreate, and interceptors registered later are ignored.
  */
 class NuvioApplication : Application(), SingletonImageLoader.Factory {
+
+    override fun onCreate() {
+        super.onCreate()
+        SmartDpiManager.init(this)
+        com.nuvio.app.features.player.BuiltInSmartSubtitleEngine.init(this)
+    }
 
     override fun newImageLoader(context: android.content.Context): ImageLoader {
         return ImageLoader.Builder(context)
@@ -41,6 +48,10 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
                         httpClient = {
                             HttpClient(OkHttp) {
                                 engine {
+                                    config {
+                                        dns(SmartDpiManager.dns)
+                                    }
+                                    addInterceptor(SmartDpiManager.interceptor())
                                     addInterceptor(NetworkErrorInterceptor())
                                 }
                             }

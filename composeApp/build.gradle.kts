@@ -522,6 +522,13 @@ kotlin {
                 if (androidDistribution == "full") {
                     implementation(files("libs/quickjs-kt-android-1.0.5-nuvio.aar"))
                     implementation(libs.ksoup)
+                    implementation("org.jsoup:jsoup:1.17.2")
+                    implementation("com.fasterxml.jackson.core:jackson-databind:2.17.0")
+                    implementation("com.fasterxml.jackson.module:jackson-module-kotlin:2.17.0")
+                    implementation("com.github.Blatzar:NiceHttp:0.4.16")
+                    implementation("com.github.recloudstream.cloudstream:library:v4.7.0") {
+                        exclude(group = "org.mozilla", module = "rhino")
+                    }
                 }
             }
         }

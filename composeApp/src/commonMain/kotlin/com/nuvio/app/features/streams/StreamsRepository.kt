@@ -4,14 +4,18 @@ import co.touchlab.kermit.Logger
 import com.nuvio.app.core.build.AppFeaturePolicy
 import com.nuvio.app.features.addons.AddonRepository
 import com.nuvio.app.features.addons.enabledAddons
+import com.nuvio.app.features.debrid.BuiltInTorrentEngine
 import com.nuvio.app.features.debrid.DirectDebridStreamPreparer
 import com.nuvio.app.features.debrid.DebridSettingsRepository
 import com.nuvio.app.features.debrid.DebridStreamPresentation
 import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.features.player.PlayerSettingsRepository
 import com.nuvio.app.features.plugins.PluginRepository
-import com.nuvio.app.features.profiles.ProfileRepository
+import com.nuvio.app.features.plugins.PluginRunProblems
 import com.nuvio.app.features.plugins.PluginsUiState
+import com.nuvio.app.features.plugins.pluginContentId
+import com.nuvio.app.features.plugins.pluginSearchKey
+import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.servers.ServerStreams
 import com.nuvio.app.features.usenet.BuiltInUsenetOrder
 import com.nuvio.app.features.usenet.UsenetPlayback
@@ -35,6 +39,9 @@ object StreamsRepository {
     private val _uiState = MutableStateFlow(StreamsUiState())
     val uiState: StateFlow<StreamsUiState> = _uiState.asStateFlow()
 
+    private val _retryingPluginIds = MutableStateFlow<Set<String>>(emptySet())
+    val retryingPluginIds: StateFlow<Set<String>> = _retryingPluginIds.asStateFlow()
+
     private var activeJob: Job? = null
     private var activeRequestKey: String? = null
 
@@ -46,6 +53,72 @@ object StreamsRepository {
                     val groups = UsenetPlayback.arrangeOutcomes(current.groups)
                     if (groups === current.groups) current else current.copy(groups = groups)
                 }
+            }
+        }
+    }
+
+    fun retryPluginScraper(
+        type: String,
+        videoId: String,
+        season: Int?,
+        episode: Int?,
+        scraperId: String,
+    ) {
+        if (scraperId in _retryingPluginIds.value) return
+        val pluginState = PluginRepository.uiState.value
+        val scraper = pluginState.scrapers.firstOrNull { it.id == scraperId } ?: return
+        _retryingPluginIds.update { it + scraperId }
+        scope.launch {
+            try {
+                val summaryKey = pluginSearchKey(type, videoId, season, episode)
+                val problems = PluginRunProblems()
+                val result = kotlinx.coroutines.withContext(problems) {
+                    PluginRepository.executeScraper(
+                        scraper = scraper,
+                        tmdbId = pluginContentId(videoId = videoId, season = season, episode = episode),
+                        mediaType = type,
+                        season = season,
+                        episode = episode,
+                    )
+                }
+                result.onFailure { problems.noteFailure(it) }
+                val items = result.getOrNull().orEmpty()
+                PluginRepository.recordSearchOutcome(summaryKey, problems.outcome(scraper.id, items.size))
+                if (items.isNotEmpty()) {
+                    val repoByUrl = pluginState.repositories.associateBy { it.manifestUrl }
+                    val addonName = if (pluginState.groupStreamsByRepository) {
+                        repoByUrl[scraper.repositoryUrl]?.name?.takeIf { it.isNotBlank() } ?: scraper.name
+                    } else {
+                        scraper.name
+                    }
+                    val addonId = if (pluginState.groupStreamsByRepository) {
+                        "plugin_repo_${scraper.repositoryUrl}"
+                    } else {
+                        "plugin_${scraper.id}"
+                    }
+                    val newStreams = items.map { it.toStreamItem(scraper, addonName, addonId, includeScraperNameInSubtitle = false) }
+                    _uiState.update { current ->
+                        val existingIdx = current.groups.indexOfFirst { it.addonId == addonId || it.addonName == addonName }
+                        val updatedGroups = if (existingIdx >= 0) {
+                            val existingGroup = current.groups[existingIdx]
+                            val seen = existingGroup.streams.mapTo(HashSet()) { listOfNotNull(it.url, it.ytId, it.infoHash, it.name).joinToString("|") }
+                            val novel = newStreams.filter { seen.add(listOfNotNull(it.url, it.ytId, it.infoHash, it.name).joinToString("|")) }
+                            if (novel.isEmpty()) current.groups
+                            else current.groups.toMutableList().apply {
+                                set(existingIdx, existingGroup.copy(streams = (existingGroup.streams + novel).sortedForGroupedDisplay(), isLoading = false, error = null))
+                            }
+                        } else {
+                            current.groups + AddonStreamGroup(addonName, addonId, newStreams.sortedForGroupedDisplay(), isLoading = false)
+                        }
+                        current.copy(groups = updatedGroups, isAnyLoading = updatedGroups.any { it.isLoading })
+                    }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log.w(e) { "Retry plugin $scraperId failed: ${e.message}" }
+            } finally {
+                _retryingPluginIds.update { it - scraperId }
             }
         }
     }
@@ -177,7 +250,19 @@ object StreamsRepository {
         }
 
         val isNativeServerRequest = ServerStreams.isNativeRequest(videoId)
-        val serverSources = ServerStreams.sources(type, videoId, season, episode, forceRefresh)
+        val smartTorrentSource = if (!isNativeServerRequest && debridSettings.hasResolverProvider) {
+            listOf(
+                com.nuvio.app.features.servers.ServerStreamSource(
+                    addonId = BuiltInTorrentEngine.ADDON_ID,
+                    addonName = BuiltInTorrentEngine.GROUP_NAME,
+                    preferred = false,
+                    loader = { BuiltInTorrentEngine.search(type, videoId, season, episode) },
+                ),
+            )
+        } else {
+            emptyList()
+        }
+        val serverSources = ServerStreams.sources(type, videoId, season, episode, forceRefresh) + smartTorrentSource
         val preferredGroupIds = serverSources.filter { it.preferred }.mapTo(mutableSetOf()) { it.addonId }
         val installedAddons = if (isNativeServerRequest) emptyList() else AddonRepository.uiState.value.addons.enabledAddons()
         val pluginScrapers = if (AppFeaturePolicy.pluginsEnabled && !isNativeServerRequest) {

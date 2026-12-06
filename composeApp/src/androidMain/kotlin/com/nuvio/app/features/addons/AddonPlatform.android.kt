@@ -5,8 +5,8 @@ import android.content.SharedPreferences
 import com.nuvio.app.core.build.AppVersionConfig
 import com.nuvio.app.core.diagnostics.SentryNetworkBreadcrumbInterceptor
 import com.nuvio.app.core.network.API_RESPONSE_MAX_BYTES
-import com.nuvio.app.core.network.IPv4FirstDns
 import com.nuvio.app.core.network.NetworkErrorInterceptor
+import com.nuvio.app.core.network.dpi.SmartDpiManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -105,12 +105,13 @@ internal object AddonHttpClientProvider {
 
 private fun buildAddonHttpClient(cache: Cache? = null): OkHttpClient =
     OkHttpClient.Builder()
-        .dns(IPv4FirstDns())
+        .dns(SmartDpiManager.dns)
         .connectTimeout(60, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
         .followRedirects(true)
         .followSslRedirects(true)
+        .addInterceptor(SmartDpiManager.interceptor())
         .addInterceptor { chain ->
             val request = chain.request()
             if (request.header("User-Agent") == null) {

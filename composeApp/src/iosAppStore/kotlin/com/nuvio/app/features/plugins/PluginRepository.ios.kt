@@ -9,8 +9,10 @@ import org.jetbrains.compose.resources.getString
 
 actual object PluginRepository {
     private val disabledState = MutableStateFlow(PluginsUiState(pluginsEnabled = false))
+    private val emptySummaries = MutableStateFlow<Map<String, PluginSearchSummary>>(emptyMap())
 
     actual val uiState: StateFlow<PluginsUiState> = disabledState.asStateFlow()
+    actual val searchSummaries: StateFlow<Map<String, PluginSearchSummary>> = emptySummaries.asStateFlow()
 
     actual fun initialize() = Unit
 
@@ -37,9 +39,19 @@ actual object PluginRepository {
 
     actual fun setGroupStreamsByRepository(enabled: Boolean) = Unit
 
+    actual fun setScraperTimeoutSeconds(seconds: Int) = Unit
+
     actual fun setLocalPluginSearchPaused(paused: Boolean) = Unit
 
     actual fun getEnabledScrapersForType(type: String): List<PluginScraper> = emptyList()
+
+    actual fun startSearchSummary(contentKey: String, total: Int) = Unit
+
+    actual fun recordSearchOutcome(contentKey: String, outcome: PluginRunOutcome) = Unit
+
+    actual fun finishSearchSummary(contentKey: String, plannedScraperIds: List<String>) = Unit
+
+    actual suspend fun runHealthCheck() = Unit
 
     actual suspend fun testScraper(scraperId: String): Result<List<PluginRuntimeResult>> =
         Result.failure(UnsupportedOperationException(getString(Res.string.plugins_error_unavailable_build)))

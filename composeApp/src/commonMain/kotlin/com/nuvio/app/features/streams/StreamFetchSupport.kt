@@ -138,13 +138,41 @@ internal fun PluginRuntimeResult.toStreamItem(
     )
 }
 
+private val STREAM_RES_UHD_RE = Regex("""(?i)\b(2160p|4k|uhd)\b""")
+private val STREAM_RES_FHD_RE = Regex("""(?i)\b1080p\b""")
+private val STREAM_RES_HD_RE = Regex("""(?i)\b720p\b""")
+private val STREAM_SIZE_RE = Regex("""(?i)(\d+(?:\.\d+)?)\s*(tb|tib|gb|gib|mb|mib)""")
+
+private fun StreamItem.displayResolutionRank(): Int {
+    val text = "${name.orEmpty()} ${title.orEmpty()} ${description.orEmpty()}"
+    return when {
+        STREAM_RES_UHD_RE.containsMatchIn(text) -> 4
+        STREAM_RES_FHD_RE.containsMatchIn(text) -> 3
+        STREAM_RES_HD_RE.containsMatchIn(text) -> 2
+        else -> 1
+    }
+}
+
+private fun StreamItem.displaySizeBytes(): Long {
+    behaviorHints.videoSize?.takeIf { it > 0L }?.let { return it }
+    val text = "${name.orEmpty()} ${title.orEmpty()} ${description.orEmpty()}"
+    val m = STREAM_SIZE_RE.find(text) ?: return 0L
+    val value = m.groupValues[1].toDoubleOrNull() ?: return 0L
+    val unit = m.groupValues[2].lowercase()
+    val mult = when {
+        unit.startsWith("t") -> 1024.0 * 1024.0 * 1024.0 * 1024.0
+        unit.startsWith("g") -> 1024.0 * 1024.0 * 1024.0
+        else -> 1024.0 * 1024.0
+    }
+    return (value * mult).toLong()
+}
+
 internal fun List<StreamItem>.sortedForGroupedDisplay(): List<StreamItem> =
     sortedWith(
-        compareBy<StreamItem>(
-            { it.sourceName.orEmpty().lowercase() },
-            { it.streamLabel.lowercase() },
-            { it.streamSubtitle.orEmpty().lowercase() },
-        ),
+        compareByDescending<StreamItem> { it.displayResolutionRank() }
+            .thenByDescending { it.displaySizeBytes() }
+            .thenBy { it.sourceName.orEmpty().lowercase() }
+            .thenBy { it.streamLabel.lowercase() },
     )
 
 private fun String.fallbackRepositoryLabel(): String {

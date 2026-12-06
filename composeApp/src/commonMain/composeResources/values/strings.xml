@@ -2646,4 +2646,26 @@
     </plurals>
     <string name="player_android_libmpv_output_gpu_next_desc">Modern libmpv renderer with higher quality processing.</string>
     <string name="player_android_libmpv_output_gpu_desc">Compatibility renderer for devices that have issues with GPU next.</string>
+    <string name="plugin_summary_title">Searched %1$d plugins</string>
+    <string name="plugin_summary_found">%1$d with sources</string>
+    <string name="plugin_summary_none">%1$d no results</string>
+    <string name="plugin_summary_failed">%1$d couldn\'t run</string>
+    <string name="plugin_summary_stopped">%1$d stopped</string>
+    <string name="plugin_summary_running">%1$d running</string>
+    <string name="plugin_breakdown_title">Plugin search</string>
+    <string name="plugin_status_found">Working, last search found %1$d</string>
+    <string name="plugin_status_no_results">No results last search</string>
+    <string name="plugin_status_timeout">Site down: timed out</string>
+    <string name="plugin_status_http">Site down: refused (HTTP %1$d)</string>
+    <string name="plugin_status_unreachable">Site down: couldn\'t be reached</string>
+    <string name="plugin_status_error">Failed: the extension hit an error</string>
+    <string name="plugin_status_newer">Can\'t run: made for a newer CloudStream version</string>
+    <string name="plugin_status_not_loaded">Can\'t run: the extension didn\'t start</string>
+    <string name="plugin_status_stopped">Stopped at the search time limit</string>
+    <string name="plugin_status_not_searched">Not searched yet</string>
+    <string name="plugin_status_retrying">Retrying…</string>
+    <string name="plugins_scraper_timeout_title">Scraper timeout</string>
+    <string name="plugins_scraper_timeout_desc">Max seconds per provider (%1$ds)</string>
+    <string name="plugins_health_check_button">Health check all</string>
+    <string name="plugins_health_check_running">Checking providers…</string>
 </resources>

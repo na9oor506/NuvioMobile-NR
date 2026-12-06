@@ -3,9 +3,14 @@ package com.nuvio.app.features.streams
 import co.touchlab.kermit.Logger
 import com.nuvio.app.features.addons.buildAddonResourceUrl
 import com.nuvio.app.features.addons.fetchAddonResponseText
+import com.nuvio.app.features.debrid.BuiltInTorrentEngine
 import com.nuvio.app.features.debrid.LocalDebridAvailabilityService
 import com.nuvio.app.features.plugins.PluginRepository
+import com.nuvio.app.features.plugins.PluginRunProblems
+import com.nuvio.app.features.plugins.PluginRunState
+import com.nuvio.app.features.plugins.PluginRunOutcome
 import com.nuvio.app.features.plugins.pluginContentId
+import com.nuvio.app.features.plugins.pluginSearchKey
 import com.nuvio.app.features.servers.ServerStreamSource
 import com.nuvio.app.features.usenet.UsenetStreamSource
 import kotlinx.coroutines.CoroutineScope
@@ -269,7 +274,15 @@ private fun CoroutineScope.launchStreamSearchTasks(
     }
 
     targets.serverSources.forEach { source ->
-        launch { onCompletion(StreamLoadCompletion.Addon(source.load())) }
+        launch {
+            val loaded = source.load()
+            val group = if (loaded.addonId == BuiltInTorrentEngine.ADDON_ID) {
+                loaded.withDebridAvailability()
+            } else {
+                loaded
+            }
+            onCompletion(StreamLoadCompletion.Addon(group))
+        }
     }
 
     targets.usenetSource?.let { source ->
@@ -277,21 +290,31 @@ private fun CoroutineScope.launchStreamSearchTasks(
         launch { source.search().collect { group -> onCompletion(StreamLoadCompletion.Addon(group)) } }
     }
 
+    val allPluginScrapers = targets.pluginProviderGroups.flatMap { it.scrapers }
+    val summaryKey = pluginSearchKey(targets.type, targets.videoId, targets.season, targets.episode)
+    if (allPluginScrapers.isNotEmpty()) {
+        PluginRepository.startSearchSummary(summaryKey, allPluginScrapers.size)
+    }
+
     targets.pluginProviderGroups.forEach { providerGroup ->
         providerGroup.scrapers.forEach { scraper ->
             launch {
-                val completion = PluginRepository.executeScraper(
-                    scraper = scraper,
-                    tmdbId = pluginContentId(
-                        videoId = targets.videoId,
+                val problems = PluginRunProblems()
+                val completion = withContext(problems) {
+                    PluginRepository.executeScraper(
+                        scraper = scraper,
+                        tmdbId = pluginContentId(
+                            videoId = targets.videoId,
+                            season = targets.season,
+                            episode = targets.episode,
+                        ),
+                        mediaType = targets.type,
                         season = targets.season,
                         episode = targets.episode,
-                    ),
-                    mediaType = targets.type,
-                    season = targets.season,
-                    episode = targets.episode,
-                ).fold(
+                    )
+                }.fold(
                     onSuccess = { results ->
+                        PluginRepository.recordSearchOutcome(summaryKey, problems.outcome(scraper.id, results.size))
                         StreamLoadCompletion.PluginScraper(
                             addonId = providerGroup.addonId,
                             streams = results.map { result ->
@@ -306,6 +329,12 @@ private fun CoroutineScope.launchStreamSearchTasks(
                         )
                     },
                     onFailure = { error ->
+                        if (error is kotlinx.coroutines.CancellationException) {
+                            PluginRepository.recordSearchOutcome(summaryKey, PluginRunOutcome(scraper.id, PluginRunState.STOPPED))
+                            throw error
+                        }
+                        problems.noteFailure(error)
+                        PluginRepository.recordSearchOutcome(summaryKey, problems.outcome(scraper.id, 0))
                         log.w(error) { "Plugin scraper failed: ${scraper.name}" }
                         StreamLoadCompletion.PluginScraper(
                             addonId = providerGroup.addonId,

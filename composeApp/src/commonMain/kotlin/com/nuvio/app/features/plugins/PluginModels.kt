@@ -40,6 +40,8 @@ data class PluginManifestScraper(
     val limited: Boolean? = null,
 )
 
+enum class PluginRepositoryType { NUVIO_JS, EXTERNAL_DEX }
+
 data class PluginRepositoryItem(
     val manifestUrl: String,
     val name: String,
@@ -49,6 +51,7 @@ data class PluginRepositoryItem(
     val lastUpdated: Long = 0L,
     val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
+    val type: PluginRepositoryType = PluginRepositoryType.NUVIO_JS,
 )
 
 data class PluginScraper(
@@ -66,6 +69,7 @@ data class PluginScraper(
     val contentLanguage: List<String> = emptyList(),
     val formats: List<String>? = null,
     val code: String,
+    val type: PluginRepositoryType = PluginRepositoryType.NUVIO_JS,
 ) {
     fun supportsType(type: String): Boolean {
         val normalizedType = normalizePluginType(type)
@@ -101,8 +105,11 @@ data class PluginSubtitleResult(
 data class PluginsUiState(
     val pluginsEnabled: Boolean = true,
     val groupStreamsByRepository: Boolean = false,
+    val scraperTimeoutSeconds: Int = 60,
     val repositories: List<PluginRepositoryItem> = emptyList(),
     val scrapers: List<PluginScraper> = emptyList(),
+    val lastOutcomes: Map<String, PluginRunOutcome> = emptyMap(),
+    val testDiagnostics: Map<String, List<String>> = emptyMap(),
 )
 
 sealed interface AddPluginRepositoryResult {
@@ -114,6 +121,7 @@ sealed interface AddPluginRepositoryResult {
 internal data class StoredPluginsState(
     val pluginsEnabled: Boolean = true,
     val groupStreamsByRepository: Boolean = false,
+    val scraperTimeoutSeconds: Int = 60,
     val repositories: List<StoredPluginRepository> = emptyList(),
     val scrapers: List<StoredPluginScraper> = emptyList(),
 )
@@ -126,6 +134,7 @@ internal data class StoredPluginRepository(
     val version: String? = null,
     val scraperCount: Int = 0,
     val lastUpdated: Long = 0L,
+    val type: PluginRepositoryType = PluginRepositoryType.NUVIO_JS,
 )
 
 @Serializable
@@ -144,6 +153,7 @@ internal data class StoredPluginScraper(
     val contentLanguage: List<String> = emptyList(),
     val formats: List<String>? = null,
     val code: String? = null,
+    val type: PluginRepositoryType = PluginRepositoryType.NUVIO_JS,
 )
 
 internal data class RestoredPluginScraper(
@@ -155,6 +165,7 @@ internal fun PluginsUiState.toStoredPluginsState(): StoredPluginsState =
     StoredPluginsState(
         pluginsEnabled = pluginsEnabled,
         groupStreamsByRepository = groupStreamsByRepository,
+        scraperTimeoutSeconds = scraperTimeoutSeconds,
         repositories = repositories.map { repository ->
             StoredPluginRepository(
                 manifestUrl = repository.manifestUrl,
@@ -163,6 +174,7 @@ internal fun PluginsUiState.toStoredPluginsState(): StoredPluginsState =
                 version = repository.version,
                 scraperCount = repository.scraperCount,
                 lastUpdated = repository.lastUpdated,
+                type = repository.type,
             )
         },
         scrapers = scrapers.map(PluginScraper::toStoredPluginScraper),
@@ -184,13 +196,18 @@ internal fun PluginScraper.toStoredPluginScraper(): StoredPluginScraper =
         contentLanguage = contentLanguage,
         formats = formats,
         code = null,
+        type = type,
     )
 
 internal fun StoredPluginScraper.restorePluginScraper(
     loadCachedCode: (String) -> String?,
 ): RestoredPluginScraper? {
     val cachedCode = loadCachedCode(id)
-    val resolvedCode = cachedCode ?: code ?: return null
+    val resolvedCode = if (type == PluginRepositoryType.EXTERNAL_DEX) {
+        cachedCode ?: code.orEmpty()
+    } else {
+        cachedCode ?: code ?: return null
+    }
     return RestoredPluginScraper(
         scraper = PluginScraper(
             id = id,
@@ -207,6 +224,7 @@ internal fun StoredPluginScraper.restorePluginScraper(
             contentLanguage = contentLanguage,
             formats = formats,
             code = resolvedCode,
+            type = type,
         ),
         requiresMigration = code != null,
     )

@@ -927,6 +927,14 @@ object TmdbMetadataService {
         return updated
     }
 
+    internal suspend fun fetchPluginEnrichment(tmdbId: String, mediaType: String): TmdbEnrichment? =
+        fetchEnrichment(
+            tmdbId = tmdbId,
+            mediaType = normalizeMetaType(mediaType),
+            language = "en",
+            settings = TmdbSettings(),
+        )
+
     private suspend fun fetchEnrichment(
         tmdbId: String,
         mediaType: String,
@@ -1082,6 +1090,9 @@ object TmdbMetadataService {
             },
             moreLikeThis = response.fourth.moreLikeThis,
             trailers = response.fourth.trailers,
+            seasonEpisodeCounts = details.seasons
+                .filter { it.seasonNumber > 0 && it.episodeCount > 0 }
+                .associate { it.seasonNumber to it.episodeCount },
         )
 
         if (!enrichment.hasContent()) return@withContext null
@@ -1441,6 +1452,7 @@ internal data class TmdbEnrichment(
     val collectionItems: List<MetaPreview> = emptyList(),
     val moreLikeThis: List<MetaPreview> = emptyList(),
     val trailers: List<MetaTrailer> = emptyList(),
+    val seasonEpisodeCounts: Map<Int, Int> = emptyMap(),
 ) {
     fun hasContent(): Boolean =
         localizedTitle != null ||
@@ -1869,6 +1881,13 @@ private data class TmdbDetailsResponse(
     val networks: List<TmdbCompany> = emptyList(),
     @SerialName("belongs_to_collection") val belongsToCollection: TmdbCollectionRef? = null,
     @SerialName("number_of_seasons") val numberOfSeasons: Int? = null,
+    val seasons: List<TmdbSeasonSummary> = emptyList(),
+)
+
+@Serializable
+private data class TmdbSeasonSummary(
+    @SerialName("season_number") val seasonNumber: Int = 0,
+    @SerialName("episode_count") val episodeCount: Int = 0,
 )
 
 @Serializable

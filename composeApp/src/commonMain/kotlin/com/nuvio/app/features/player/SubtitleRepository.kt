@@ -108,7 +108,20 @@ object SubtitleRepository {
         extras: SubtitleRequestExtras?,
     ) {
         val requests = addonSubtitleRequests(type, videoId, extras)
+        val smartSubs = kotlin.runCatching {
+            BuiltInSmartSubtitleEngine.search(
+                type = type,
+                videoId = videoId,
+                filenameHint = extras?.filename,
+            )
+        }.getOrElse { emptyList() }
+        if (smartSubs.isNotEmpty()) {
+            _addonSubtitles.update { current -> current + smartSubs }
+        }
         if (requests.isEmpty()) {
+            if (_addonSubtitles.value.isEmpty()) {
+                _error.value = getString(Res.string.compose_player_no_subtitles_found)
+            }
             _isLoading.value = false
             return
         }
@@ -124,7 +137,7 @@ object SubtitleRepository {
             }
         }
 
-        _addonSubtitles.value = ordered
+        _addonSubtitles.value = smartSubs + ordered
         if (_addonSubtitles.value.isEmpty()) {
             _error.value = getString(Res.string.compose_player_no_subtitles_found)
         }

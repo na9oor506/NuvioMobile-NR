@@ -24,7 +24,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -76,6 +80,9 @@ actual object PluginRepository {
 
     private val _uiState = MutableStateFlow(PluginsUiState())
     actual val uiState: StateFlow<PluginsUiState> = _uiState.asStateFlow()
+
+    private val _searchSummaries = MutableStateFlow<Map<String, PluginSearchSummary>>(emptyMap())
+    actual val searchSummaries: StateFlow<Map<String, PluginSearchSummary>> = _searchSummaries.asStateFlow()
 
     private var initialized = false
     private var currentProfileId = 1
@@ -332,6 +339,13 @@ actual object PluginRepository {
         persist()
     }
 
+    actual fun setScraperTimeoutSeconds(seconds: Int) {
+        initialize()
+        val clamped = seconds.coerceIn(15, 180)
+        _uiState.update { it.copy(scraperTimeoutSeconds = clamped) }
+        persist()
+    }
+
     actual fun setLocalPluginSearchPaused(paused: Boolean) {
         PluginRuntime.setSearchPaused(paused)
     }
@@ -344,22 +358,76 @@ actual object PluginRepository {
         }
     }
 
+    actual fun startSearchSummary(contentKey: String, total: Int) {
+        _searchSummaries.update { current ->
+            (current - contentKey).entries.toList().takeLast(15).associate { it.key to it.value } +
+                (contentKey to PluginSearchSummary(total = total, outcomes = emptyList()))
+        }
+    }
+
+    actual fun recordSearchOutcome(contentKey: String, outcome: PluginRunOutcome) {
+        _uiState.update { it.copy(lastOutcomes = it.lastOutcomes + (outcome.scraperId to outcome)) }
+        _searchSummaries.update { current ->
+            val summary = current[contentKey] ?: return@update current
+            current + (contentKey to summary.copy(outcomes = summary.outcomes.filter { it.scraperId != outcome.scraperId } + outcome))
+        }
+    }
+
+    actual fun finishSearchSummary(contentKey: String, plannedScraperIds: List<String>) {
+        _searchSummaries.update { current ->
+            val summary = current[contentKey] ?: return@update current
+            current + (contentKey to summary.withUnfinishedStopped(plannedScraperIds))
+        }
+    }
+
+    actual suspend fun runHealthCheck() {
+        initialize()
+        val enabled = _uiState.value.scrapers.filter { it.enabled }
+        if (enabled.isEmpty()) return
+        preloadExternalDexExtractors(enabled)
+        coroutineScope {
+            enabled.map { scraper ->
+                async(Dispatchers.Default) {
+                    testScraper(scraper.id)
+                }
+            }.awaitAll()
+        }
+    }
+
     actual suspend fun testScraper(scraperId: String): Result<List<PluginRuntimeResult>> {
         initialize()
         val scraper = _uiState.value.scrapers.find { it.id == scraperId }
             ?: return Result.failure(IllegalArgumentException(getString(Res.string.plugins_error_provider_not_found)))
 
-        val mediaType = if (scraper.supportsType("movie")) "movie" else "tv"
-        val season = if (mediaType == "tv") 1 else null
-        val episode = if (mediaType == "tv") 1 else null
-        return executeScraperInternal(
-            scraper = scraper,
-            tmdbId = "603",
-            mediaType = mediaType,
-            season = season,
-            episode = episode,
-            respectSearchPause = false,
-        )
+        val diagnostics = TestDiagnostics()
+        val problems = PluginRunProblems()
+        val (tmdbId, mediaType, season, episode) = when {
+            scraper.supportsType("movie") -> listOf("603", "movie", null, null)
+            scraper.name.contains("anime", ignoreCase = true) ||
+                scraper.id.contains("anime", ignoreCase = true) -> listOf("1429", "tv", 1, 1)
+            else -> listOf("1396", "tv", 1, 1)
+        }
+        val result = withContext(problems) {
+            executeScraperInternal(
+                scraper = scraper,
+                tmdbId = tmdbId as String,
+                mediaType = mediaType as String,
+                season = season as Int?,
+                episode = episode as Int?,
+                respectSearchPause = false,
+                diagnostics = diagnostics,
+            )
+        }
+        result.onFailure { problems.noteFailure(it) }
+        val streamsCount = result.getOrNull()?.size ?: 0
+        val outcome = problems.outcome(scraper.id, streamsCount)
+        _uiState.update { state ->
+            state.copy(
+                lastOutcomes = state.lastOutcomes + (scraper.id to outcome),
+                testDiagnostics = state.testDiagnostics + (scraper.id to diagnostics.steps.toList()),
+            )
+        }
+        return result
     }
 
     actual suspend fun executeScraper(
@@ -384,22 +452,49 @@ actual object PluginRepository {
         season: Int?,
         episode: Int?,
         respectSearchPause: Boolean,
+        diagnostics: TestDiagnostics? = null,
     ): Result<List<PluginRuntimeResult>> {
         val resolvedTmdbId = resolvePluginTmdbId(
             tmdbId = tmdbId,
             mediaType = mediaType,
         )
+        val timeoutMs = _uiState.value.scraperTimeoutSeconds.coerceIn(15, 180) * 1000L
 
         return runCatching {
-            PluginRuntime.executePlugin(
-                code = scraper.code,
-                tmdbId = resolvedTmdbId,
-                mediaType = jsPluginMediaType(normalizePluginType(mediaType), scraper.supportedTypes, season, episode),
-                season = season,
-                episode = episode,
-                scraperId = scraper.id,
-                respectSearchPause = respectSearchPause,
-            )
+            if (scraper.type == PluginRepositoryType.EXTERNAL_DEX) {
+                preloadExternalDexExtractors(listOf(scraper))
+                val res = withTimeoutOrNull(timeoutMs) {
+                    if (diagnostics != null) {
+                        testExternalDexScraper(scraper, resolvedTmdbId, mediaType, season, episode, diagnostics)
+                    } else {
+                        executeExternalDexScraper(scraper, resolvedTmdbId, mediaType, season, episode)
+                    }
+                }
+                if (res == null) {
+                    kotlin.coroutines.coroutineContext[PluginRunProblems]?.note(PluginRunReason.TIMEOUT)
+                    emptyList()
+                } else {
+                    res
+                }
+            } else {
+                val res = withTimeoutOrNull(timeoutMs) {
+                    PluginRuntime.executePlugin(
+                        code = scraper.code,
+                        tmdbId = resolvedTmdbId,
+                        mediaType = jsPluginMediaType(normalizePluginType(mediaType), scraper.supportedTypes, season, episode),
+                        season = season,
+                        episode = episode,
+                        scraperId = scraper.id,
+                        respectSearchPause = respectSearchPause,
+                    )
+                }
+                if (res == null) {
+                    kotlin.coroutines.coroutineContext[PluginRunProblems]?.note(PluginRunReason.TIMEOUT)
+                    emptyList()
+                } else {
+                    res
+                }
+            }
         }
     }
 
@@ -423,10 +518,17 @@ actual object PluginRepository {
         val storageProfileId = currentProfileId
         return withContext(Dispatchers.Default) {
             val payload = httpGetText(manifestUrl)
-            val manifest = PluginManifestParser.parse(payload)
+            val manifest = runCatching { PluginManifestParser.parse(payload) }.getOrNull()
+            if (manifest == null) {
+                val external = tryFetchExternalRepository(manifestUrl, previousScrapers)
+                if (external != null) return@withContext external
+                // Re-run parser to surface the original manifest validation error.
+                PluginManifestParser.parse(payload)
+            }
+            val validManifest = manifest!!
             val baseUrl = manifestUrl.substringBefore("?").removeSuffix("/manifest.json")
 
-            val scrapers = manifest.scrapers
+            val scrapers = validManifest.scrapers
                 .filter { scraper -> scraper.isSupportedOnCurrentPlatform() }
                 .mapNotNull { info ->
                     val codeUrl = if (info.filename.startsWith("http://") || info.filename.startsWith("https://")) {
@@ -630,6 +732,7 @@ actual object PluginRepository {
             state = PluginsUiState(
                 pluginsEnabled = stored?.pluginsEnabled ?: true,
                 groupStreamsByRepository = stored?.groupStreamsByRepository ?: false,
+                scraperTimeoutSeconds = stored?.scraperTimeoutSeconds ?: 60,
                 repositories = stored?.repositories
                     ?.map {
                         PluginRepositoryItem(
@@ -641,6 +744,7 @@ actual object PluginRepository {
                             lastUpdated = it.lastUpdated,
                             isRefreshing = false,
                             errorMessage = null,
+                            type = it.type,
                         )
                     }
                     ?: emptyList(),
@@ -656,7 +760,7 @@ actual object PluginRepository {
     private fun ensureManifestSuffix(url: String): String {
         val path = url.substringBefore("?").trimEnd('/')
         val query = url.substringAfter("?", "")
-        val withSuffix = if (path.endsWith("/manifest.json")) path else "$path/manifest.json"
+        val withSuffix = if (path.endsWith(".json", ignoreCase = true)) path else "$path/manifest.json"
         return if (query.isEmpty()) withSuffix else "$withSuffix?$query"
     }
 

@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.StateFlow
 
 expect object PluginRepository {
     val uiState: StateFlow<PluginsUiState>
+    val searchSummaries: StateFlow<Map<String, PluginSearchSummary>>
 
     fun initialize()
 
@@ -29,9 +30,19 @@ expect object PluginRepository {
 
     fun setGroupStreamsByRepository(enabled: Boolean)
 
+    fun setScraperTimeoutSeconds(seconds: Int)
+
     fun setLocalPluginSearchPaused(paused: Boolean)
 
     fun getEnabledScrapersForType(type: String): List<PluginScraper>
+
+    fun startSearchSummary(contentKey: String, total: Int)
+
+    fun recordSearchOutcome(contentKey: String, outcome: PluginRunOutcome)
+
+    fun finishSearchSummary(contentKey: String, plannedScraperIds: List<String>)
+
+    suspend fun runHealthCheck()
 
     suspend fun testScraper(scraperId: String): Result<List<PluginRuntimeResult>>
 

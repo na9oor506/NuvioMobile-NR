@@ -2526,4 +2526,26 @@
     <string name="subtitle_reset_appearance">إعادة ضبط المظهر</string>
     <string name="player_android_libmpv_output_gpu_next_desc">عارض libmpv حديث بمعالجة ذات جودة أعلى.</string>
     <string name="player_android_libmpv_output_gpu_desc">عارض توافق للأجهزة التي تواجه مشكلات مع GPU next.</string>
+    <string name="plugin_summary_title">تم البحث في %1$d ملحقاً</string>
+    <string name="plugin_summary_found">وجدت مصادر: %1$d</string>
+    <string name="plugin_summary_none">بلا نتائج: %1$d</string>
+    <string name="plugin_summary_failed">تعذّر تشغيلها: %1$d</string>
+    <string name="plugin_summary_stopped">أوقفتها المهلة: %1$d</string>
+    <string name="plugin_summary_running">قيد التشغيل: %1$d</string>
+    <string name="plugin_breakdown_title">البحث في الملحقات</string>
+    <string name="plugin_status_found">يعمل، نتائج آخر بحث: %1$d</string>
+    <string name="plugin_status_no_results">لا نتائج في آخر بحث</string>
+    <string name="plugin_status_timeout">توقف: انتهت مهلة الموقع</string>
+    <string name="plugin_status_http">توقف: رفض الموقع (HTTP %1$d)</string>
+    <string name="plugin_status_unreachable">توقف: تعذر الوصول للموقع</string>
+    <string name="plugin_status_error">فشل: حدث خطأ في الملحق</string>
+    <string name="plugin_status_newer">لا يعمل: مخصص لإصدار أحدث من CloudStream</string>
+    <string name="plugin_status_not_loaded">لا يعمل: تعذر بدء الملحق</string>
+    <string name="plugin_status_stopped">توقف عند المهلة الزمنية للبحث</string>
+    <string name="plugin_status_not_searched">لم يُبحث بعد</string>
+    <string name="plugin_status_retrying">جاري إعادة المحاولة…</string>
+    <string name="plugins_scraper_timeout_title">مهلة الملحقات</string>
+    <string name="plugins_scraper_timeout_desc">الحد الأقصى لكل مزوّد (%1$d ث)</string>
+    <string name="plugins_health_check_button">فحص صحة جميع المزوّدين</string>
+    <string name="plugins_health_check_running">جاري فحص المزوّدين…</string>
 </resources>

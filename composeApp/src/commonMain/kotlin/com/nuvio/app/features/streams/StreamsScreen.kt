@@ -73,6 +73,9 @@ import com.nuvio.app.core.ui.featherArtwork
 import com.nuvio.app.core.ui.rememberArtworkBackdrop
 import com.nuvio.app.features.downloads.DownloadsRepository
 import com.nuvio.app.features.details.MetaScreenSettingsRepository
+import com.nuvio.app.features.plugins.PluginRepository
+import com.nuvio.app.features.plugins.PluginSearchSummary
+import com.nuvio.app.features.plugins.pluginSearchKey
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -132,6 +135,17 @@ fun StreamsScreen(
 ) {
     val useNativeNavigation = LocalUseNativeNavigation.current
     val uiState by StreamsRepository.uiState.collectAsStateWithLifecycle()
+    val retryingPluginIds by StreamsRepository.retryingPluginIds.collectAsStateWithLifecycle()
+    val pluginUiState by PluginRepository.uiState.collectAsStateWithLifecycle()
+    val searchSummaries by PluginRepository.searchSummaries.collectAsStateWithLifecycle()
+    val summaryKey = remember(type, videoId, seasonNumber, episodeNumber) {
+        pluginSearchKey(type, videoId, seasonNumber, episodeNumber)
+    }
+    val pluginSearchSummary = searchSummaries[summaryKey]
+    val pluginNames = remember(pluginUiState.scrapers) {
+        pluginUiState.scrapers.associate { it.id to it.name }
+    }
+    var showPluginBreakdown by remember { mutableStateOf(false) }
     val streamDisplaySettings by remember {
         StreamBadgeSettingsRepository.ensureLoaded()
         StreamBadgeSettingsRepository.uiState
@@ -282,6 +296,8 @@ fun StreamsScreen(
                 },
                 onStreamLongPress = { stream -> streamActionsTarget = stream },
                 onRefresh = reloadStreams,
+                pluginSearchSummary = pluginSearchSummary,
+                onShowPluginBreakdown = { showPluginBreakdown = true },
             )
         }
 
@@ -302,6 +318,24 @@ fun StreamsScreen(
             )
         }
 
+
+        if (showPluginBreakdown && pluginSearchSummary != null) {
+            PluginSearchBreakdownDialog(
+                summary = pluginSearchSummary,
+                names = pluginNames,
+                retryingIds = retryingPluginIds,
+                onRetryPlugin = { scraperId ->
+                    StreamsRepository.retryPluginScraper(
+                        type = type,
+                        videoId = videoId,
+                        season = seasonNumber,
+                        episode = episodeNumber,
+                        scraperId = scraperId,
+                    )
+                },
+                onDismiss = { showPluginBreakdown = false },
+            )
+        }
 
         StreamActionsSheet(
             stream = streamActionsTarget,
@@ -426,6 +460,8 @@ private fun MobileStreamsLayout(
     onStreamSelected: (stream: StreamItem, resumePositionMs: Long?, resumeProgressFraction: Float?) -> Unit,
     onStreamLongPress: (StreamItem) -> Unit,
     onRefresh: () -> Unit,
+    pluginSearchSummary: PluginSearchSummary? = null,
+    onShowPluginBreakdown: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val cinematic = backgroundMode == StreamBackgroundMode.Cinematic && heroArtwork != null
@@ -470,6 +506,13 @@ private fun MobileStreamsLayout(
                     onFilterSelected = { addonId -> StreamsRepository.selectFilter(addonId) },
                     onRefresh = onRefresh,
                 )
+                if (pluginSearchSummary != null && pluginSearchSummary.total > 0) {
+                    PluginSearchSummaryRow(
+                        summary = pluginSearchSummary,
+                        onClick = onShowPluginBreakdown,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    )
+                }
                 StreamList(
                     uiState = uiState,
                     debridEnabled = debridEnabled,

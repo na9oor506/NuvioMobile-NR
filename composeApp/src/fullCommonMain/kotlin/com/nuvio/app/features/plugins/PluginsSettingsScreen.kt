@@ -2,11 +2,14 @@ package com.nuvio.app.features.plugins
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.FilterChip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Delete
@@ -62,6 +65,10 @@ import nuvio.composeapp.generated.resources.plugins_enable_globally_title
 import nuvio.composeapp.generated.resources.plugins_error_enter_repo_url
 import nuvio.composeapp.generated.resources.plugins_group_by_repo_desc
 import nuvio.composeapp.generated.resources.plugins_group_by_repo_title
+import nuvio.composeapp.generated.resources.plugins_health_check_button
+import nuvio.composeapp.generated.resources.plugins_health_check_running
+import nuvio.composeapp.generated.resources.plugins_scraper_timeout_desc
+import nuvio.composeapp.generated.resources.plugins_scraper_timeout_title
 import nuvio.composeapp.generated.resources.plugins_input_manifest_placeholder
 import nuvio.composeapp.generated.resources.plugins_message_installed
 import nuvio.composeapp.generated.resources.plugins_provider_disabled_by_repo
@@ -194,6 +201,57 @@ fun PluginsSettingsPageContent(
                     onCheckedChange = { PluginRepository.setGroupStreamsByRepository(it) },
                 )
             }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Text(
+                text = stringResource(Res.string.plugins_scraper_timeout_title),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = stringResource(Res.string.plugins_scraper_timeout_desc, uiState.scraperTimeoutSeconds),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                listOf(15, 30, 45, 60, 90, 120).forEach { seconds ->
+                    FilterChip(
+                        selected = uiState.scraperTimeoutSeconds == seconds,
+                        onClick = { PluginRepository.setScraperTimeoutSeconds(seconds) },
+                        label = { Text("${seconds}s") },
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            var isCheckingHealth by remember { mutableStateOf(false) }
+            NuvioPrimaryButton(
+                text = if (isCheckingHealth) {
+                    stringResource(Res.string.plugins_health_check_running)
+                } else {
+                    stringResource(Res.string.plugins_health_check_button)
+                },
+                enabled = !isCheckingHealth && uiState.scrapers.any { it.enabled },
+                onClick = {
+                    isCheckingHealth = true
+                    coroutineScope.launch {
+                        try {
+                            PluginRepository.runHealthCheck()
+                        } finally {
+                            isCheckingHealth = false
+                        }
+                    }
+                },
+            )
         }
 
         NuvioSectionLabel(stringResource(Res.string.plugins_section_add_repo))
