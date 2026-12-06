@@ -2,54 +2,49 @@
 
   <img src="https://nuvio.tv/assets/nuvio-app-logo-wordmark.webp" alt="Nuvio" width="320" />
 
+  <h1>NuvioMobile-NR (Android Enhanced Edition)</h1>
+
   <p>
-    A free, open-source media app for your phone, your desktop, and the TV you already own.
-    <br />
-    Bring your own sources. Nuvio turns them into a library with artwork, ratings, subtitles, and your place saved on every screen.
+    نسخة مطوّرة ومخصّصة لأجهزة <strong>Android Mobile</strong> مع دعم متكامل لتجاوز الحجب (SmartDPI + DoH)، إضافات CloudStream3 DEX، محرك التورنت والترجمات الذكي، وتحسينات الأنمي والتعريب.
   </p>
 
-  [Website](https://nuvio.tv) · [GitHub releases](https://github.com/NuvioMedia/NuvioMobile/releases/latest) · [Support Nuvio](https://nuvio.tv/support)
+  [Releases (نسخ بيتا والإصدارات)](https://github.com/na9oor506/NuvioMobile-NR/releases) · [Source Code](https://github.com/na9oor506/NuvioMobile-NR)
 
 </div>
 
-## Get Nuvio Mobile
+---
 
-- [Android on Google Play](https://play.google.com/store/apps/details?id=com.nuvio.app)
-- [Android APK](https://github.com/NuvioMedia/NuvioMobile/releases/latest)
-- iOS via AltStore or SideStore: add [this source URL](https://raw.githubusercontent.com/NuvioMedia/NuvioMobile/cmp-rewrite/store.json) in the app's Sources section, then install Nuvio.
-- iOS beta builds: add [the beta source URL](https://raw.githubusercontent.com/NuvioMedia/NuvioMobile/cmp-rewrite/store-beta.json) instead to get pre-releases as well.
+## أبرز المزايا والإضافات (Enhanced Features)
 
-## Build from source
+### 1. تجاوز الحجب والشبكة الذكية (`SmartDPI + DoH`)
+- محرك **ByeDPI (`libnuvio_byedpi.so`)** مدمج داخل التطبيق بدون الحاجة لتطبيق VPN خارجي.
+- حل أسماء النطاقات عبر **DNS-over-HTTPS (Cloudflare / Google)** مع تمرير عناوين `IPv4` مباشرة عبر `Socks5SocketFactory`.
+- قفل فحص تسلسلي (`probeLock`) + `ReentrantReadWriteLock` + ربط كامل مع عميل الشبكة والإضافات ومشغّل **ExoPlayer**.
+
+### 2. منظومة إضافات CloudStream3 DEX والتشخيص المتقدّم
+- دعم تشغيل إضافات **CloudStream3 (`.cs3` / DEX)** مباشرة على Android مع طبقة التوافق (`OpenSubtitlesApi` وباقي واجهات CloudStream3).
+- نافذة **«البحث في الملحقات»** لعرض حالة كل مزوّد (وجدت مصادر / بلا نتائج / فشل / مهلة / إصدار أحدث).
+- ميزة **الضغط على أي مزوّد لإعادة المحاولة** ودمج روابطه الجديدة فوراً في قائمة المصادر.
+- **فحص صحة جميع المزوّدين** من الإعدادات + إعداد **مهلة الملحقات** القابل للتعديل (`15s` – `120s`, الافتراضي `60s`).
+
+### 3. محرك المصادر الذكي والترتيب (`Smart Torrents`)
+- محرك تورنت مدمج (`Torrentio` / `Comet` / `MediaFusion`) مع فلترة نسخ الـ CAM والدبلجات غير المطلوبة.
+- **ترتيب صارم للمصادر**: الدقة تنازلياً (`4K` → `1080p` → `720p` → `SD`) ثم الحجم تنازلياً.
+- **مطابقة الأنمي المطلقة**: دعم ترقيم الحلقات المطلق (`EP137` / `S01E138`) واستبعاد المواسم والحلقات غير المطابقة.
+
+### 4. محرك الترجمات الذكي (`Smart Subtitles`)
+- جلب الترجمات من `SubDL` / `SubSource` / `OpenSubtitles` مع فك حزم `ZIP` للأنمي واستخراج الحلقة الصحيحة تلقائياً.
+- استبعاد الحزم خارج النطاق وعرض شارات `[EPxxx]`، وإصلاح الترميز العربي واتجاه النص (`RTL/RLE`) وإزالة الإعلانات.
+
+---
+
+## البناء من المصدر (Android)
 
 ```bash
-git clone https://github.com/NuvioMedia/NuvioMobile.git
-cd NuvioMobile
-```
-
-### Android
-
-Android development requires Android Studio and the Android SDK.
-
-```bash
+git clone https://github.com/na9oor506/NuvioMobile-NR.git
+cd NuvioMobile-NR
 ./gradlew :androidApp:assembleFullDebug
 ```
-
-### iOS
-
-iOS development requires macOS and Xcode.
-
-```bash
-env NUVIO_IOS_DISTRIBUTION=full xcodebuild \
-  -project iosApp/iosApp.xcodeproj \
-  -scheme iosApp \
-  -configuration Debug \
-  -sdk iphonesimulator \
-  -derivedDataPath build/ios-derived-full-simulator \
-  CODE_SIGNING_ALLOWED=NO \
-  build
-```
-
-The shared app is built with Kotlin Multiplatform and Compose Multiplatform.
 
 ## License
 
