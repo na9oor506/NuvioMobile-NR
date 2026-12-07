@@ -19,7 +19,7 @@ require_pattern() {
     fail "$label (missing file: $file)"
     return
   fi
-  if ! grep -Ev '^[[:space:]]*(#|//)' "$file" | grep -Eq -e "$pattern"; then
+  if ! grep -Ev '^[[:space:]]*(#|//)' "$file" | grep -E -e "$pattern" >/dev/null; then
     fail "$label (pattern '$pattern' not found in $file)"
   fi
 }
