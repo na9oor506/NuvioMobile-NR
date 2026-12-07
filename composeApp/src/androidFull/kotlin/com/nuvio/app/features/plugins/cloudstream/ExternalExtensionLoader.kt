@@ -203,7 +203,7 @@ object ExternalExtensionLoader {
         val nextHash = pendingHashMismatches.remove(scraperId) ?: return
         val appCtx = com.nuvio.app.features.plugins.PluginStorage.appContext ?: return
         appCtx.getSharedPreferences("nuvio_cs3_pins", Context.MODE_PRIVATE)
-            .edit().putString(scraperId, nextHash).apply()
+            .edit().putString("${scraperId}:sha256", nextHash).apply()
     }
 
     /** Every MainAPI an extension registered, by scraper ID. An empty list means it registered none. */
@@ -238,7 +238,11 @@ object ExternalExtensionLoader {
      * Download a .cs3 DEX file for the given scraper.
      * Returns the local file path, or null on failure.
      */
-    suspend fun downloadExtension(scraperId: String, downloadUrl: String): File? = withContext(Dispatchers.IO) {
+    suspend fun downloadExtension(
+        scraperId: String,
+        downloadUrl: String,
+        expectedVersion: Int? = null,
+    ): File? = withContext(Dispatchers.IO) {
         val appCtx = com.nuvio.app.features.plugins.PluginStorage.appContext
         CloudStreamBootstrap.ensureInitialized(appCtx)
         if (!downloadUrl.trim().startsWith("https://", ignoreCase = true)) {
@@ -281,14 +285,24 @@ object ExternalExtensionLoader {
                 val digest = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
                 val sha256 = digest.joinToString("") { "%02x".format(it) }
                 val pins = appCtx?.getSharedPreferences("nuvio_cs3_pins", Context.MODE_PRIVATE)
-                val prevPin = pins?.getString(scraperId, null)
-                if (prevPin != null && prevPin != sha256) {
-                    Log.e(TAG, "Refusing .cs3 update for $scraperId: pinned SHA-256 mismatch ($prevPin -> $sha256)")
+                val shaKey = "${scraperId}:sha256"
+                val verKey = "${scraperId}:version"
+                val prevPin = pins?.getString(shaKey, null) ?: pins?.getString(scraperId, null)
+                val prevVer = pins?.getInt(verKey, -1)?.takeIf { it >= 0 }
+                val isVersionBump = expectedVersion != null && prevVer != null && expectedVersion > prevVer
+                if (prevPin != null && prevPin != sha256 && !isVersionBump) {
+                    Log.e(TAG, "Refusing .cs3 update for $scraperId without version bump: pinned SHA-256 mismatch ($prevPin -> $sha256)")
                     pendingHashMismatches[scraperId] = sha256
                     return@withContext null
                 }
+                if (prevPin != null && prevPin != sha256 && isVersionBump) {
+                    Log.i(TAG, "Accepted .cs3 update for $scraperId on version bump (v$prevVer -> v$expectedVersion)")
+                }
                 pendingHashMismatches.remove(scraperId)
-                pins?.edit()?.putString(scraperId, sha256)?.apply()
+                pins?.edit()?.apply {
+                    putString(shaKey, sha256)
+                    if (expectedVersion != null) putInt(verKey, expectedVersion)
+                }?.apply()
                 replaceFileKeepingOldOnFailure(
                     targetFile,
                     bytes,

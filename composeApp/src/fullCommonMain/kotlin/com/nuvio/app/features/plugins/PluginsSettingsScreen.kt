@@ -88,6 +88,8 @@ import nuvio.composeapp.generated.resources.plugins_section_providers
 import nuvio.composeapp.generated.resources.plugins_test_error_title
 import nuvio.composeapp.generated.resources.plugins_test_failed
 import nuvio.composeapp.generated.resources.plugins_test_results_count
+import nuvio.composeapp.generated.resources.plugins_hash_mismatch_warning
+import nuvio.composeapp.generated.resources.plugins_hash_mismatch_accept
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -522,6 +524,27 @@ fun PluginsSettingsPageContent(
 
                     val lastOutcome = uiState.lastOutcomes[scraper.id]
                     val diagnostics = uiState.testDiagnostics[scraper.id].orEmpty()
+                    var pendingHash by remember(scraper.id, uiState.repositories) {
+                        mutableStateOf(pendingExternalExtensionHashFor(scraper.id))
+                    }
+                    if (pendingHash != null) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(Res.string.plugins_hash_mismatch_warning),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        NuvioPrimaryButton(
+                            text = stringResource(Res.string.plugins_hash_mismatch_accept),
+                            onClick = {
+                                coroutineScope.launch {
+                                    acceptPendingExternalExtensionHash(scraper)
+                                    pendingHash = pendingExternalExtensionHashFor(scraper.id)
+                                }
+                            },
+                        )
+                    }
                     if (lastOutcome != null) {
                         val (statusLabel, statusColor) = pluginOutcomeLabel(lastOutcome)
                         Spacer(modifier = Modifier.height(8.dp))

@@ -2701,4 +2701,6 @@
     <string name="stream_hdr_picker_desc">This source supports both Dolby Vision and HDR. Choose how to play it:</string>
     <string name="stream_hdr_play_dv">💎 Play in Dolby Vision</string>
     <string name="stream_hdr_play_hdr">✨ Play in HDR / HDR10</string>
+    <string name="plugins_hash_mismatch_warning">Blocked update: binary changed without version bump</string>
+    <string name="plugins_hash_mismatch_accept">Trust &amp; update</string>
 </resources>

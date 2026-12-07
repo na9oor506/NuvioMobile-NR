@@ -17,7 +17,7 @@ internal actual suspend fun tryFetchExternalRepository(
             if (entry.status <= 0) return@mapNotNull null
             async {
                 val scraperId = "${manifestUrl.lowercase()}:${entry.internalName}"
-                ExternalExtensionLoader.downloadExtension(scraperId, entry.url)
+                ExternalExtensionLoader.downloadExtension(scraperId, entry.url, entry.version)
                 val previous = previousScrapers[scraperId]
                 val types = entry.tvTypes?.map { normalizePluginType(it) }?.distinct()?.ifEmpty { listOf("movie", "tv") }
                     ?: listOf("movie", "tv")
@@ -77,4 +77,16 @@ internal actual fun preloadExternalDexExtractors(scrapers: List<PluginScraper>) 
     if (dexIds.isNotEmpty()) {
         ExternalExtensionLoader.ensureExtractorsLoaded(dexIds)
     }
+}
+
+internal actual fun pendingExternalExtensionHashFor(scraperId: String): String? =
+    ExternalExtensionLoader.pendingHashChangeFor(scraperId)
+
+internal actual suspend fun acceptPendingExternalExtensionHash(scraper: PluginScraper): Boolean {
+    ExternalExtensionLoader.acceptPendingHashChange(scraper.id)
+    return ExternalExtensionLoader.downloadExtension(
+        scraperId = scraper.id,
+        downloadUrl = scraper.filename,
+        expectedVersion = scraper.version.toIntOrNull(),
+    ) != null
 }

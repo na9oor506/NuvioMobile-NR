@@ -23,3 +23,7 @@ internal expect suspend fun testExternalDexScraper(
 ): List<PluginRuntimeResult>
 
 internal expect fun preloadExternalDexExtractors(scrapers: List<PluginScraper>)
+
+internal expect fun pendingExternalExtensionHashFor(scraperId: String): String?
+
+internal expect suspend fun acceptPendingExternalExtensionHash(scraper: PluginScraper): Boolean

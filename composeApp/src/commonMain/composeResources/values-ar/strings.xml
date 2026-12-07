@@ -2581,4 +2581,6 @@
     <string name="stream_hdr_picker_desc">هذا المصدر يدعم Dolby Vision و HDR معاً. اختر وضع التشغيل المناسب لشاشتك:</string>
     <string name="stream_hdr_play_dv">💎 تشغيل بوضع Dolby Vision</string>
     <string name="stream_hdr_play_hdr">✨ تشغيل بوضع HDR / HDR10</string>
+    <string name="plugins_hash_mismatch_warning">تم إيقاف التحديث: تغيّر الملف بدون رفع الإصدار</string>
+    <string name="plugins_hash_mismatch_accept">تأكيد وتحديث</string>
 </resources>

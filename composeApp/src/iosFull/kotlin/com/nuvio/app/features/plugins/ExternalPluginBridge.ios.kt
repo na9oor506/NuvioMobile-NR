@@ -23,3 +23,7 @@ internal actual suspend fun testExternalDexScraper(
 ): List<PluginRuntimeResult> = emptyList()
 
 internal actual fun preloadExternalDexExtractors(scrapers: List<PluginScraper>) = Unit
+
+internal actual fun pendingExternalExtensionHashFor(scraperId: String): String? = null
+
+internal actual suspend fun acceptPendingExternalExtensionHash(scraper: PluginScraper): Boolean = false
