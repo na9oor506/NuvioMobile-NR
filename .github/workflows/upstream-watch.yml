@@ -1,0 +1,53 @@
+name: Upstream Watch
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check-upstream:
+    name: Check for new upstream tags
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Fetch upstream tags and open issue if new tag exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          git remote add upstream https://github.com/NuvioMedia/NuvioMobile.git 2>/dev/null || git remote set-url upstream https://github.com/NuvioMedia/NuvioMobile.git
+          git fetch upstream --tags
+
+          latest_tag="$(git tag --sort=-creatordate | grep -Ev '^v' | head -n 1 || true)"
+          if [ -z "$latest_tag" ]; then
+            echo "No upstream tags found."
+            exit 0
+          fi
+          echo "Latest upstream tag: $latest_tag"
+
+          if git merge-base --is-ancestor "$latest_tag" HEAD 2>/dev/null; then
+            echo "Tag $latest_tag is already merged into HEAD."
+            exit 0
+          fi
+
+          issue_title="[Upstream Watch] New upstream tag: $latest_tag"
+          existing="$(gh issue list --repo "$REPO" --state all --search "\"$issue_title\" in:title" --json title --jq '.[].title' || true)"
+          if printf '%s\n' "$existing" | grep -Fxq "$issue_title"; then
+            echo "Issue already exists for $latest_tag."
+            exit 0
+          fi
+
+          gh issue create \
+            --repo "$REPO" \
+            --title "$issue_title" \
+            --body "New upstream tag \`$latest_tag\` detected in \`NuvioMedia/NuvioMobile\` that is not yet merged into \`cmp-rewrite\`."

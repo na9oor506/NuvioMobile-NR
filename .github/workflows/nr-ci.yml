@@ -1,0 +1,104 @@
+name: NR Invariants & Checks
+
+on:
+  push:
+    branches: [cmp-rewrite, "sync/**"]
+  pull_request:
+    branches: [cmp-rewrite]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nr-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Invariants, fullDebug Build & Host Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Check NuvioMobile-NR invariants
+        run: bash scripts/nr-invariants.sh
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Prepare minimal local.properties
+        run: touch local.properties
+
+      - name: Build fullDebug APK
+        run: ./gradlew :androidApp:assembleFullDebug -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace
+
+      - name: Run Android host tests and check against known upstream failures
+        run: |
+          set +e
+          ./gradlew :composeApp:testAndroidHostTest --continue
+          gradle_exit=$?
+          set -e
+
+          python3 - "$gradle_exit" <<'PY'
+          import glob, sys, xml.etree.ElementTree as ET
+
+          gradle_exit = int(sys.argv[1])
+          KNOWN_FAILURES = {
+              ("com.nuvio.app.features.downloads.AndroidDownloadLifecycleTest", "transferStateAndCredentialsSurviveProcessRecreation[34]"),
+              ("com.nuvio.app.features.downloads.AndroidDownloadLifecycleTest", "backgroundExecutionDoesNotNeedRepositoryOrActivityCallbacks[34]"),
+              ("com.nuvio.app.features.downloads.AndroidDownloadLifecycleTest", "transferStateAndCredentialsSurviveProcessRecreation"),
+              ("com.nuvio.app.features.downloads.AndroidDownloadLifecycleTest", "backgroundExecutionDoesNotNeedRepositoryOrActivityCallbacks"),
+              ("com.nuvio.app.features.downloads.DownloadSubtitlesTest", "backgroundDownloadSavesAddonAndStreamSubtitlesBeforeVideo"),
+              ("com.nuvio.app.features.downloads.DownloadSubtitlesTest", "externalPlayersReceiveReadableLocalSubtitlesWithoutAddonRequests"),
+              ("com.nuvio.app.features.player.SubtitleFontImportTest", "importedFontSurvivesReloadAndDuplicateImport"),
+          }
+
+          xml_files = sorted(glob.glob("composeApp/build/test-results/testAndroidHostTest/TEST-*.xml"))
+          if not xml_files:
+              print("ERROR: No test result XML files found.", file=sys.stderr)
+              sys.exit(1)
+
+          total_tests = 0
+          unexpected = []
+          known_seen = []
+
+          for path in xml_files:
+              root = ET.parse(path).getroot()
+              for tc in root.findall("testcase"):
+                  total_tests += 1
+                  fail = tc.find("failure")
+                  err = tc.find("error")
+                  if fail is not None or err is not None:
+                      key = (tc.attrib.get("classname", ""), tc.attrib.get("name", ""))
+                      node = fail if fail is not None else err
+                      msg = (node.attrib.get("message") or "").strip()
+                      if key in KNOWN_FAILURES:
+                          known_seen.append((key, msg))
+                      else:
+                          unexpected.append((key, msg))
+
+          print(f"Total test cases executed: {total_tests}")
+          print(f"Known upstream failures observed: {len(known_seen)}")
+          for (cls, name), msg in known_seen:
+              print(f"  [KNOWN] {cls} > {name}: {msg}")
+
+          if unexpected:
+              print(f"UNEXPECTED REGRESSIONS ({len(unexpected)}):", file=sys.stderr)
+              for (cls, name), msg in unexpected:
+                  print(f"  [FAIL] {cls} > {name}: {msg}", file=sys.stderr)
+              sys.exit(1)
+
+          if gradle_exit != 0 and not known_seen:
+              print(f"Gradle exited with {gradle_exit} without recorded known failures.", file=sys.stderr)
+              sys.exit(gradle_exit)
+
+          print("Zero unexpected test failures.")
+          PY

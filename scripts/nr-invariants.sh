@@ -19,7 +19,7 @@ require_pattern() {
     fail "$label (missing file: $file)"
     return
   fi
-  if ! grep -Eq -e "$pattern" "$file"; then
+  if ! grep -Ev '^[[:space:]]*(#|//)' "$file" | grep -Eq -e "$pattern"; then
     fail "$label (pattern '$pattern' not found in $file)"
   fi
 }
@@ -73,7 +73,7 @@ done
 # 5. ExternalExtensionLoader HTTPS + pinning invariants
 EXT_LOADER="composeApp/src/androidFull/kotlin/com/nuvio/app/features/plugins/cloudstream/ExternalExtensionLoader.kt"
 require_pattern "$EXT_LOADER" 'followSslRedirects\(false\)' "ExternalExtensionLoader followSslRedirects(false)"
-require_pattern "$EXT_LOADER" 'https://' "ExternalExtensionLoader HTTPS check"
+require_pattern "$EXT_LOADER" 'startsWith\("https://"' "ExternalExtensionLoader HTTPS check"
 require_pattern "$EXT_LOADER" 'evaluateExternalExtensionPin\(' "ExternalExtensionLoader evaluateExternalExtensionPin"
 
 # 6. SentryNetworkBreadcrumbInterceptor path redaction

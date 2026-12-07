@@ -22,7 +22,6 @@ node_modules/
 logs/
 analysis/
 Docs
-!docs/known-test-failures.md
 SUPPORTER_COSMETICS.md
 supabase/migrations/
 keystore/
