@@ -14,6 +14,7 @@ import org.json.JSONObject
 import java.io.EOFException
 import java.io.File
 import java.io.IOException
+import java.net.ConnectException
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -499,15 +500,43 @@ object SmartDpiManager {
 
     private val IDEMPOTENT_METHODS = setOf("GET", "HEAD", "PUT", "DELETE", "OPTIONS", "TRACE")
 
-    internal fun canRetryBypassRequest(method: String, isOneShotBody: Boolean): Boolean {
-        if (isOneShotBody) return false
-        return method.uppercase() in IDEMPOTENT_METHODS
+    internal fun isPreSendFailure(error: Throwable): Boolean {
+        var current: Throwable? = error
+        var depth = 0
+        while (current != null && depth < 6) {
+            when (current) {
+                is ConnectException,
+                is SSLHandshakeException -> return true
+                is SocketTimeoutException -> {
+                    val msg = current.message.orEmpty()
+                    if (msg.contains("connect", ignoreCase = true) ||
+                        msg.contains("failed to connect", ignoreCase = true)
+                    ) {
+                        return true
+                    }
+                }
+            }
+            current = current.cause
+            depth++
+        }
+        return false
     }
 
-    private fun canRetryRequest(request: Request): Boolean =
+    internal fun canRetryBypassRequest(
+        method: String,
+        isOneShotBody: Boolean,
+        isPreSendFailure: Boolean,
+    ): Boolean {
+        if (isOneShotBody) return false
+        if (method.uppercase() in IDEMPOTENT_METHODS) return true
+        return isPreSendFailure
+    }
+
+    private fun canRetryRequest(request: Request, error: Throwable): Boolean =
         canRetryBypassRequest(
             method = request.method,
             isOneShotBody = request.body?.isOneShot() == true,
+            isPreSendFailure = isPreSendFailure(error),
         )
 
     private fun executeViaBypass(
@@ -520,12 +549,13 @@ object SmartDpiManager {
         val currentActivePort = proxyRwLock.read {
             if (proxyThread?.isAlive == true && activePort > 0 && isPortOpen(activePort)) activePort else 0
         }
-        if (currentActivePort > 0 && activeStrategy != strategy && canRetryRequest(request)) {
+        if (currentActivePort > 0 && activeStrategy != strategy) {
             try {
                 return proxyRwLock.read {
                     bypassClientFor(currentActivePort, 15L, cookieJar).newCall(request).execute()
                 }
-            } catch (_: IOException) {
+            } catch (e: IOException) {
+                if (!canRetryRequest(request, e)) throw e
                 // Fall through to host's dedicated strategy
             }
         }
@@ -550,11 +580,11 @@ object SmartDpiManager {
             return@Interceptor try {
                 executeViaBypass(request, knownStrategy, cookieJar)
             } catch (e: IOException) {
-                if (isDpiFailure(e) && canRetryRequest(request)) {
+                if (isDpiFailure(e)) {
                     Log.w(TAG, "Saved strategy failed for $host, re-probing...")
                     clearDpiStrategy(host)
                     val newStrategy = learnStrategyForHost(host, request.url.port)
-                    if (newStrategy != null) {
+                    if (newStrategy != null && canRetryRequest(request, e)) {
                         return@Interceptor executeViaBypass(request, newStrategy, cookieJar)
                     }
                 }
@@ -567,8 +597,9 @@ object SmartDpiManager {
         } catch (e: IOException) {
             val dpi = isDpiFailure(e)
             Log.d(TAG, "Direct request failed for $host (dpi=$dpi): ${e.javaClass.simpleName}: ${e.message}")
-            if (!dpi || !canRetryRequest(request)) throw e
+            if (!dpi) throw e
             val learnedStrategy = learnStrategyForHost(host, request.url.port) ?: throw e
+            if (!canRetryRequest(request, e)) throw e
             executeViaBypass(request, learnedStrategy, cookieJar)
         }
     }
