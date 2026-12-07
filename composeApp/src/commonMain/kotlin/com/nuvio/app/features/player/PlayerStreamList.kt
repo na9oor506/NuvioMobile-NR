@@ -126,6 +126,7 @@ internal fun PlayerStreamList(
             val dualPending = pendingDualProviderStream
             if (dualPending != null && !dualPending.dualProviderOptions.isNullOrEmpty()) {
                 val options = dualPending.dualProviderOptions.orEmpty()
+                    .sortedBy { if (it.debridCacheStatus?.state == com.nuvio.app.features.streams.StreamDebridCacheState.CACHED) 0 else 1 }
                 androidx.compose.material3.AlertDialog(
                     onDismissRequest = { pendingDualProviderStream = null },
                     title = { Text(text = stringResource(Res.string.stream_dual_picker_title)) },
@@ -134,8 +135,9 @@ internal fun PlayerStreamList(
                             options.forEach { option ->
                                 val providerId = option.debridCacheStatus?.providerId ?: option.clientResolve?.service
                                 val providerName = com.nuvio.app.features.debrid.DebridProviders.displayName(providerId)
+                                val cachedPrefix = if (option.debridCacheStatus?.state == com.nuvio.app.features.streams.StreamDebridCacheState.CACHED) "⚡ " else ""
                                 com.nuvio.app.core.ui.NuvioPrimaryButton(
-                                    text = stringResource(Res.string.stream_dual_play_via, providerName),
+                                    text = cachedPrefix + stringResource(Res.string.stream_dual_play_via, providerName),
                                     onClick = {
                                         pendingDualProviderStream = null
                                         onStreamSelected(option)

@@ -601,10 +601,11 @@ object StreamsRepository {
             // A search dropped before it finished leaves its remaining sources without a result.
             _uiState.update { it.withoutPendingGroups() }
 
+            val preparableGroupIds = installedAddonIds + BuiltInTorrentEngine.ADDON_ID
             launch {
                 DirectDebridStreamPreparer.prepare(
                     streams = _uiState.value.groups
-                        .filter { it.addonId in installedAddonIds }
+                        .filter { it.addonId in preparableGroupIds }
                         .flatMap { it.streams },
                     season = season,
                     episode = episode,
@@ -617,7 +618,7 @@ object StreamsRepository {
                                 groups = current.groups,
                                 original = original,
                                 prepared = prepared,
-                                eligibleGroupIds = installedAddonIds,
+                                eligibleGroupIds = preparableGroupIds,
                             ),
                         )
                     }

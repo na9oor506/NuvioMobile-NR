@@ -216,7 +216,12 @@ actual object BuiltInSmartSubtitleEngine {
         val rawId = videoId
         val epMatch = SEASON_EP_RE.find(rawId)
         val imdbRaw = epMatch?.groupValues?.get(1) ?: rawId
-        val imdb = IMDB_NUM_RE.find(imdbRaw)?.groupValues?.get(1)?.let { "tt" + it.padStart(7, '0') } ?: return@withContext emptyList()
+        val imdb = IMDB_NUM_RE.find(imdbRaw)?.groupValues?.get(1)?.let { "tt" + it.padStart(7, '0') }
+            ?: runCatching {
+                val tmdbId = com.nuvio.app.features.tmdb.TmdbService.ensureTmdbId(imdbRaw, type)?.toIntOrNull()
+                if (tmdbId != null) com.nuvio.app.features.tmdb.TmdbService.tmdbToImdb(tmdbId, type) else null
+            }.getOrNull()
+            ?: return@withContext emptyList()
         val season = epMatch?.groupValues?.get(2)?.toIntOrNull()
         val episode = epMatch?.groupValues?.get(3)?.toIntOrNull()
         val isSeries = type.equals("series", ignoreCase = true) || type.equals("tv", ignoreCase = true) || epMatch != null
@@ -600,49 +605,93 @@ actual object BuiltInSmartSubtitleEngine {
             "Keep speaker dashes '-', keep HTML tags like <i>, keep '|' line breaks. Return ONLY a JSON array: [{\"i\": index, \"t\": \"Arabic text\"}]."
 
         val batchSize = 85
-        for (start in cues.indices step batchSize) {
-            val slice = cues.subList(start, minOf(start + batchSize, cues.size))
-            val inputArr = JSONArray()
-            for (c in slice) {
-                inputArr.put(JSONObject().put("i", c.index).put("t", c.text.replace("\n", " | ")))
-            }
-            val payload = JSONObject()
-                .put("model", "deepseek-chat")
-                .put("temperature", 0.2)
-                .put("messages", JSONArray()
-                    .put(JSONObject().put("role", "system").put("content", prompt))
-                    .put(JSONObject().put("role", "user").put("content", inputArr.toString()))
-                )
-            val req = Request.Builder()
-                .url("https://api.deepseek.com/chat/completions")
-                .post(payload.toString().toRequestBody("application/json".toMediaType()))
-                .header("Authorization", "Bearer ${settings.deepSeekApiKey}")
-                .build()
-            runCatching {
-                client.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) return@use
-                    val content = JSONObject(resp.body.string())
-                        .getJSONArray("choices").getJSONObject(0)
-                        .getJSONObject("message").getString("content")
-                    val jsonStart = content.indexOf('[')
-                    val jsonEnd = content.lastIndexOf(']')
-                    if (jsonStart >= 0 && jsonEnd > jsonStart) {
-                        val outArr = JSONArray(content.substring(jsonStart, jsonEnd + 1))
-                        val map = HashMap<Int, String>(outArr.length())
-                        for (j in 0 until outArr.length()) {
-                            val o = outArr.optJSONObject(j) ?: continue
-                            map[o.optInt("i")] = o.optString("t")
-                        }
-                        for (c in slice) {
-                            val tr = map[c.index]
-                            if (!tr.isNullOrBlank()) {
-                                c.text = tr.split('|').joinToString("\n") { it.trim() }
+        val batches = (cues.indices step batchSize).map { start ->
+            cues.subList(start, minOf(start + batchSize, cues.size))
+        }
+        val totalBatches = batches.size
+        val completedCount = java.util.concurrent.atomic.AtomicInteger(0)
+        val successCount = java.util.concurrent.atomic.AtomicInteger(0)
+        val lastErrorCode = java.util.concurrent.atomic.AtomicInteger(0)
+
+        kotlinx.coroutines.runBlocking {
+            val semaphore = kotlinx.coroutines.sync.Semaphore(3)
+            coroutineScope {
+                batches.map { slice ->
+                    async(Dispatchers.IO) {
+                        semaphore.acquire()
+                        try {
+                            val inputArr = JSONArray()
+                            for (c in slice) {
+                                inputArr.put(JSONObject().put("i", c.index).put("t", c.text.replace("\n", " | ")))
+                            }
+                            val payload = JSONObject()
+                                .put("model", "deepseek-chat")
+                                .put("temperature", 0.2)
+                                .put("messages", JSONArray()
+                                    .put(JSONObject().put("role", "system").put("content", prompt))
+                                    .put(JSONObject().put("role", "user").put("content", inputArr.toString()))
+                                )
+                            val req = Request.Builder()
+                                .url("https://api.deepseek.com/chat/completions")
+                                .post(payload.toString().toRequestBody("application/json".toMediaType()))
+                                .header("Authorization", "Bearer ${settings.deepSeekApiKey}")
+                                .build()
+                            runCatching {
+                                client.newCall(req).execute().use { resp ->
+                                    if (!resp.isSuccessful) {
+                                        lastErrorCode.set(resp.code)
+                                        Log.w(TAG, "DeepSeek AI HTTP ${resp.code}")
+                                        return@use
+                                    }
+                                    val content = JSONObject(resp.body.string())
+                                        .getJSONArray("choices").getJSONObject(0)
+                                        .getJSONObject("message").getString("content")
+                                    val jsonStart = content.indexOf('[')
+                                    val jsonEnd = content.lastIndexOf(']')
+                                    if (jsonStart >= 0 && jsonEnd > jsonStart) {
+                                        val outArr = JSONArray(content.substring(jsonStart, jsonEnd + 1))
+                                        val map = HashMap<Int, String>(outArr.length())
+                                        for (j in 0 until outArr.length()) {
+                                            val o = outArr.optJSONObject(j) ?: continue
+                                            map[o.optInt("i")] = o.optString("t")
+                                        }
+                                        for (c in slice) {
+                                            val tr = map[c.index]
+                                            if (!tr.isNullOrBlank()) {
+                                                c.text = tr.split('|').joinToString("\n") { it.trim() }
+                                            }
+                                        }
+                                        successCount.incrementAndGet()
+                                    }
+                                }
+                            }.onFailure { err ->
+                                Log.w(TAG, "DeepSeek AI batch error: ${err.message}")
+                            }
+                        } finally {
+                            semaphore.release()
+                            val done = completedCount.incrementAndGet()
+                            if (totalBatches > 2 && done < totalBatches && done % 3 == 0) {
+                                showToast("Smart Subtitles: جاري الترجمة ($done/$totalBatches)…")
                             }
                         }
                     }
-                }
+                }.awaitAll()
             }
         }
+
+        if (successCount.get() == 0 && totalBatches > 0) {
+            val code = lastErrorCode.get()
+            val reason = when (code) {
+                401 -> "مفتاح DeepSeek غير صالح (401)"
+                402 -> "رصيد DeepSeek غير كافٍ (402)"
+                429 -> "تم تجاوز حد طلبات DeepSeek (429)"
+                in 400..599 -> "خطأ من خادم DeepSeek ($code)"
+                else -> "تعذر الاتصال بخدمة DeepSeek"
+            }
+            showToast("Smart Subtitles: $reason")
+            error(reason)
+        }
+
         val fixed = SmartArabicRepair.fixCues(cues, settings.rtlRleEnabled, settings.removeAds, settings.removeHi)
         return SmartArabicRepair.toSrt(fixed).toByteArray(Charsets.UTF_8)
     }
