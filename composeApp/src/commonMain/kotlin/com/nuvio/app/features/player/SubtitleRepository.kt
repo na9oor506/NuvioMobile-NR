@@ -62,21 +62,26 @@ object SubtitleRepository {
             _error.value = null
             _addonSubtitles.value = emptyList()
 
-            val enrichedExtras = try {
-                val hashResult = computeVideoHash(sourceUrl, sourceHeaders)
-                if (hashResult != null) {
-                    val (hash, fileSize) = hashResult
-                    val updated = (extras ?: SubtitleRequestExtras()).copy(
-                        videoHash = hash,
-                        videoSize = extras?.videoSize ?: fileSize,
-                    )
-                    onExtrasUpdated(updated)
-                    updated
-                } else extras
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
+            val hasAddonRequests = addonSubtitleRequests(type, videoId, extras).isNotEmpty()
+            val enrichedExtras = if (!hasAddonRequests) {
                 extras
+            } else {
+                try {
+                    val hashResult = computeVideoHash(sourceUrl, sourceHeaders)
+                    if (hashResult != null) {
+                        val (hash, fileSize) = hashResult
+                        val updated = (extras ?: SubtitleRequestExtras()).copy(
+                            videoHash = hash,
+                            videoSize = extras?.videoSize ?: fileSize,
+                        )
+                        onExtrasUpdated(updated)
+                        updated
+                    } else extras
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    extras
+                }
             }
 
             executeSubtitleLoad(type, videoId, enrichedExtras)

@@ -23,7 +23,16 @@ internal fun buildAddonSubtitleFetchKey(
         "${manifest.id}:${manifest.transportUrl}"
     }
 
-    if (compatibleSubtitleAddons.isEmpty()) return null
+    if (compatibleSubtitleAddons.isEmpty()) {
+        val smartCfg = SmartSubtitleSettingsStore.config.value
+        val smartEnabled = smartCfg.enabled && (
+            smartCfg.subdlApiKey.isNotBlank() ||
+                smartCfg.subsourceApiKey.isNotBlank() ||
+                smartCfg.openSubtitlesApiKey.isNotBlank()
+            )
+        if (!smartEnabled) return null
+        return "$normalizedType|$normalizedVideoId|builtin:smart_subtitles"
+    }
     return buildString {
         append(normalizedType)
         append('|')
@@ -449,7 +458,8 @@ internal fun filterAddonSubtitlesForSettings(
     if (targets.isEmpty()) return subtitles
 
     return subtitles.filter { subtitle ->
-        subtitleLanguageKey(subtitle.language) == SubtitleUnknownLanguageKey ||
+        subtitle.addonName == "Smart Subtitles" ||
+            subtitleLanguageKey(subtitle.language) == SubtitleUnknownLanguageKey ||
             targets.any { target ->
                 SubtitleLanguageMatching.matchesLanguageCode(subtitle.language, target)
             }
