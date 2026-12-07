@@ -122,6 +122,7 @@ actual object BuiltInSmartSubtitleEngine {
     private fun handleClient(sock: Socket) {
         runCatching {
             sock.use { s ->
+                s.soTimeout = 15_000
                 val reader = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8))
                 val reqLine = reader.readLine() ?: return
                 while (true) {
@@ -725,12 +726,12 @@ actual object BuiltInSmartSubtitleEngine {
             removeAds = prefs?.getBoolean("remove_ads", true) ?: true,
             removeHi = prefs?.getBoolean("remove_hi", false) ?: false,
             aiTranslateEnabled = prefs?.getBoolean("ai_translate", false) ?: false,
-            subdlApiKey = prefs?.getString("subdl_key", "").orEmpty(),
-            subsourceApiKey = prefs?.getString("subsource_key", "").orEmpty(),
-            openSubtitlesApiKey = prefs?.getString("opensubtitles_key", "").orEmpty(),
-            openSubtitlesUser = prefs?.getString("opensubtitles_user", "").orEmpty(),
-            openSubtitlesPass = prefs?.getString("opensubtitles_pass", "").orEmpty(),
-            deepSeekApiKey = prefs?.getString("deepseek_key", "").orEmpty()
+            subdlApiKey = com.nuvio.app.core.security.AndroidKeystoreCipher.decrypt(prefs?.getString("subdl_key", "")),
+            subsourceApiKey = com.nuvio.app.core.security.AndroidKeystoreCipher.decrypt(prefs?.getString("subsource_key", "")),
+            openSubtitlesApiKey = com.nuvio.app.core.security.AndroidKeystoreCipher.decrypt(prefs?.getString("opensubtitles_key", "")),
+            openSubtitlesUser = com.nuvio.app.core.security.AndroidKeystoreCipher.decrypt(prefs?.getString("opensubtitles_user", "")),
+            openSubtitlesPass = com.nuvio.app.core.security.AndroidKeystoreCipher.decrypt(prefs?.getString("opensubtitles_pass", "")),
+            deepSeekApiKey = com.nuvio.app.core.security.AndroidKeystoreCipher.decrypt(prefs?.getString("deepseek_key", ""))
         )
     }
 

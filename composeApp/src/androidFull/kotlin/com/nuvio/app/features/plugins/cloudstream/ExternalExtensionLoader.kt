@@ -1,4 +1,4 @@
-﻿package com.nuvio.app.features.plugins.cloudstream
+package com.nuvio.app.features.plugins.cloudstream
 
 import android.content.Context
 import android.os.Build
@@ -227,7 +227,12 @@ object ExternalExtensionLoader {
      * Returns the local file path, or null on failure.
      */
     suspend fun downloadExtension(scraperId: String, downloadUrl: String): File? = withContext(Dispatchers.IO) {
-        CloudStreamBootstrap.ensureInitialized(com.nuvio.app.features.plugins.PluginStorage.appContext)
+        val appCtx = com.nuvio.app.features.plugins.PluginStorage.appContext
+        CloudStreamBootstrap.ensureInitialized(appCtx)
+        if (!downloadUrl.trim().startsWith("https://", ignoreCase = true)) {
+            Log.w(TAG, "Refusing non-HTTPS .cs3 download for $scraperId: $downloadUrl")
+            return@withContext null
+        }
         try {
             val targetFile = File(extensionsDir, "${safeFileName(scraperId)}.cs3")
 
@@ -257,6 +262,14 @@ object ExternalExtensionLoader {
 
                 // Fix for Android API 28+: DEX files must be read-only
                 // Writing writable DEX files is blocked on newer Android versions
+                val digest = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+                val sha256 = digest.joinToString("") { "%02x".format(it) }
+                val pins = appCtx?.getSharedPreferences("nuvio_cs3_pins", Context.MODE_PRIVATE)
+                val prevPin = pins?.getString(scraperId, null)
+                if (prevPin != null && prevPin != sha256) {
+                    Log.w(TAG, "Pinned SHA-256 changed on update for $scraperId: $prevPin -> $sha256")
+                }
+                pins?.edit()?.putString(scraperId, sha256)?.apply()
                 replaceFileKeepingOldOnFailure(
                     targetFile,
                     bytes,

@@ -60,7 +60,7 @@ class SentryNetworkBreadcrumbInterceptor : Interceptor {
         breadcrumb.setCategory("http.client")
         breadcrumb.setLevel(levelFor(statusCode, error))
         breadcrumb.setData("host", url.host)
-        breadcrumb.setData("path", url.encodedPath)
+        breadcrumb.setData("path", redactEncodedPath(url.encodedPath))
         breadcrumb.setData("elapsed_ms", elapsedMs)
         if (error != null) {
             breadcrumb.setData("error_type", error.javaClass.name)
@@ -79,12 +79,20 @@ class SentryNetworkBreadcrumbInterceptor : Interceptor {
         }
     }
 
-    private fun scrubbedUrl(url: HttpUrl): String =
-        url.newBuilder()
+    private fun scrubbedUrl(url: HttpUrl): String {
+        val redactedPath = redactEncodedPath(url.encodedPath)
+        return url.newBuilder()
+            .encodedPath(redactedPath)
             .query(null)
             .fragment(null)
             .build()
             .toString()
+    }
+
+    private fun redactEncodedPath(path: String): String =
+        path
+            .replace(Regex("(?i)(realdebrid|torbox|premiumize|alldebrid|debridlink|apikey|api_key|token|key)=[^/|&]+"), "$1=***")
+            .replace(Regex("(?i)(/resolve/[^/]+/)[^/]+"), "$1***")
 
     private fun elapsedMs(startedAtNs: Long): Long =
         (System.nanoTime() - startedAtNs) / 1_000_000L

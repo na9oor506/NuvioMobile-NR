@@ -2,6 +2,7 @@ package com.nuvio.app.features.player
 
 import android.content.Context
 import com.nuvio.app.core.network.dpi.SmartDpiManager
+import com.nuvio.app.core.security.AndroidKeystoreCipher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -41,12 +42,12 @@ actual object SmartSubtitleSettingsStore {
             removeAds = prefs.getBoolean("remove_ads", true),
             removeHi = prefs.getBoolean("remove_hi", false),
             aiTranslateEnabled = prefs.getBoolean("ai_translate", false),
-            subdlApiKey = prefs.getString("subdl_key", "").orEmpty(),
-            subsourceApiKey = prefs.getString("subsource_key", "").orEmpty(),
-            openSubtitlesApiKey = prefs.getString("opensubtitles_key", "").orEmpty(),
-            openSubtitlesUser = prefs.getString("opensubtitles_user", "").orEmpty(),
-            openSubtitlesPass = prefs.getString("opensubtitles_pass", "").orEmpty(),
-            deepSeekApiKey = prefs.getString("deepseek_key", "").orEmpty(),
+            subdlApiKey = AndroidKeystoreCipher.decrypt(prefs.getString("subdl_key", "")),
+            subsourceApiKey = AndroidKeystoreCipher.decrypt(prefs.getString("subsource_key", "")),
+            openSubtitlesApiKey = AndroidKeystoreCipher.decrypt(prefs.getString("opensubtitles_key", "")),
+            openSubtitlesUser = AndroidKeystoreCipher.decrypt(prefs.getString("opensubtitles_user", "")),
+            openSubtitlesPass = AndroidKeystoreCipher.decrypt(prefs.getString("opensubtitles_pass", "")),
+            deepSeekApiKey = AndroidKeystoreCipher.decrypt(prefs.getString("deepseek_key", "")),
         )
     }
 
@@ -58,12 +59,12 @@ actual object SmartSubtitleSettingsStore {
             .putBoolean("remove_ads", cfg.removeAds)
             .putBoolean("remove_hi", cfg.removeHi)
             .putBoolean("ai_translate", cfg.aiTranslateEnabled)
-            .putString("subdl_key", cfg.subdlApiKey.trim())
-            .putString("subsource_key", cfg.subsourceApiKey.trim())
-            .putString("opensubtitles_key", cfg.openSubtitlesApiKey.trim())
-            .putString("opensubtitles_user", cfg.openSubtitlesUser.trim())
-            .putString("opensubtitles_pass", cfg.openSubtitlesPass.trim())
-            .putString("deepseek_key", cfg.deepSeekApiKey.trim())
+            .putString("subdl_key", AndroidKeystoreCipher.encrypt(cfg.subdlApiKey))
+            .putString("subsource_key", AndroidKeystoreCipher.encrypt(cfg.subsourceApiKey))
+            .putString("opensubtitles_key", AndroidKeystoreCipher.encrypt(cfg.openSubtitlesApiKey))
+            .putString("opensubtitles_user", AndroidKeystoreCipher.encrypt(cfg.openSubtitlesUser))
+            .putString("opensubtitles_pass", AndroidKeystoreCipher.encrypt(cfg.openSubtitlesPass))
+            .putString("deepseek_key", AndroidKeystoreCipher.encrypt(cfg.deepSeekApiKey))
             .apply()
     }
 }

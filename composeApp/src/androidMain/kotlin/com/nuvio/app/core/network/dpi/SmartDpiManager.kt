@@ -473,6 +473,24 @@ object SmartDpiManager {
         }
     }
 
+    private val activeClients = ConcurrentHashMap<Pair<Int, Long>, OkHttpClient>()
+
+    private fun bypassClientFor(port: Int, readTimeoutSeconds: Long, cookieJar: CookieJar): OkHttpClient {
+        val base = activeClients.computeIfAbsent(port to readTimeoutSeconds) {
+            OkHttpClient.Builder()
+                .dns(dns)
+                .socketFactory(Socks5SocketFactory(port, dns))
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(readTimeoutSeconds, TimeUnit.SECONDS)
+                .writeTimeout(15, TimeUnit.SECONDS)
+                .followRedirects(true)
+                .followSslRedirects(true)
+                .build()
+        }
+        return if (cookieJar === CookieJar.NO_COOKIES) base
+        else base.newBuilder().cookieJar(cookieJar).build()
+    }
+
     private fun executeViaBypass(
         request: Request,
         strategy: String,
@@ -486,17 +504,7 @@ object SmartDpiManager {
         if (currentActivePort > 0 && activeStrategy != strategy) {
             try {
                 return proxyRwLock.read {
-                    val client = OkHttpClient.Builder()
-                        .dns(dns)
-                        .cookieJar(cookieJar)
-                        .socketFactory(Socks5SocketFactory(currentActivePort, dns))
-                        .connectTimeout(12, TimeUnit.SECONDS)
-                        .readTimeout(15, TimeUnit.SECONDS)
-                        .writeTimeout(12, TimeUnit.SECONDS)
-                        .followRedirects(true)
-                        .followSslRedirects(true)
-                        .build()
-                    client.newCall(request).execute()
+                    bypassClientFor(currentActivePort, 15L, cookieJar).newCall(request).execute()
                 }
             } catch (_: IOException) {
                 // Fall through to host's dedicated strategy
@@ -507,17 +515,7 @@ object SmartDpiManager {
             ?: throw IOException("Failed to start ByeDPI proxy for ${request.url.host}")
         return proxyRwLock.read {
             val effectivePort = if (activeStrategy == strategy && activePort > 0) activePort else port
-            val client = OkHttpClient.Builder()
-                .dns(dns)
-                .cookieJar(cookieJar)
-                .socketFactory(Socks5SocketFactory(effectivePort, dns))
-                .connectTimeout(15, TimeUnit.SECONDS)
-                .readTimeout(20, TimeUnit.SECONDS)
-                .writeTimeout(15, TimeUnit.SECONDS)
-                .followRedirects(true)
-                .followSslRedirects(true)
-                .build()
-            client.newCall(request).execute()
+            bypassClientFor(effectivePort, 20L, cookieJar).newCall(request).execute()
         }
     }
 

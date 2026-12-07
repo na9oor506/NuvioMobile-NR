@@ -73,10 +73,13 @@ actual object DebridSettingsStorage {
     }
 
     actual fun loadProviderApiKey(providerId: String): String? =
-        loadString(providerApiKeyKey(providerId))
+        loadString(providerApiKeyKey(providerId))?.let {
+            com.nuvio.app.core.security.AndroidKeystoreCipher.decrypt(it)
+        }
 
     actual fun saveProviderApiKey(providerId: String, apiKey: String) {
-        saveString(providerApiKeyKey(providerId), apiKey)
+        val encrypted = com.nuvio.app.core.security.AndroidKeystoreCipher.encrypt(apiKey)
+        saveString(providerApiKeyKey(providerId), encrypted)
     }
 
     actual fun loadTorboxApiKey(): String? = loadProviderApiKey(DebridProviders.TORBOX_ID)

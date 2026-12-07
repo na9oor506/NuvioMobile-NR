@@ -261,8 +261,31 @@ class SmartDpiDns(
     companion object {
         private const val TAG = "SmartDpiDns"
         fun normalizeHost(host: String): String =
-            host.trim().trimEnd('.').lowercase().substringBefore(':')
+            host.trim().substringBefore(':').trimEnd('.').lowercase()
     }
 }
 
-internal fun isLocalName(host: String): Boolean { val h = host.trim().lowercase().trimEnd('.'); return h == "localhost" || h.endsWith(".local") || h.endsWith(".internal") || h == "127.0.0.1" || h == "::1" || h.startsWith("192.168.") || h.startsWith("10.") }
+internal fun isLocalName(host: String): Boolean {
+    val h = host.trim().lowercase().trimEnd('.')
+    if (h == "localhost" || h.endsWith(".local") || h.endsWith(".internal") || h == "::1" || h == "[::1]") {
+        return true
+    }
+    return isPrivateOrLoopbackIpv4Literal(h)
+}
+
+private fun isPrivateOrLoopbackIpv4Literal(host: String): Boolean {
+    val parts = host.split('.')
+    if (parts.size != 4) return false
+    val octets = parts.map { it.toIntOrNull() ?: return false }
+    if (octets.any { it !in 0..255 }) return false
+    val a = octets[0]
+    val b = octets[1]
+    return when {
+        a == 127 -> true
+        a == 10 -> true
+        a == 172 && b in 16..31 -> true
+        a == 192 && b == 168 -> true
+        a == 169 && b == 254 -> true
+        else -> false
+    }
+}
