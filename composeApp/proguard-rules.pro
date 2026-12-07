@@ -40,7 +40,7 @@
 -keep class com.nuvio.app.features.plugins.** { *; }
 
 # CloudStream DEX (.cs3) plugins load dynamically against CloudStream, NiceHttp,
-# Jsoup, and Jackson by exact binary names and signatures.
+# Jsoup, Jackson, Kotlin stdlib/coroutines, and OkHttp/Okio by exact binary names.
 -keep class com.lagradost.** { *; }
 -keep interface com.lagradost.** { *; }
 -keep enum com.lagradost.** { *; }
@@ -49,9 +49,21 @@
 -dontwarn org.jsoup.**
 -keep class com.fasterxml.jackson.** { *; }
 -dontwarn com.fasterxml.jackson.**
+-keep class kotlin.** { *; }
+-dontwarn kotlin.**
+-keep class kotlinx.** { *; }
+-dontwarn kotlinx.**
+-keep class okhttp3.** { *; }
+-dontwarn okhttp3.**
+-keep class okio.** { *; }
+-dontwarn okio.**
 
 # ByeDPI native JNI bridge.
 -keep class com.nuvio.app.core.network.dpi.ByeDpiNative { *; }
+
+# NewPipeExtractor / Rhino references excluded on Android.
+-dontwarn javax.script.**
+-dontwarn org.mozilla.javascript.**
 
 # P2P runtime and Nuvio Engine JNI bridge. Native libraries are not processed
 # by R8, but their Kotlin/JNI wrapper classes and method names must stay stable.
