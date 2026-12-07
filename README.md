@@ -1,14 +1,14 @@
 <div align="center">
 
-  <img src="https://nuvio.tv/assets/nuvio-app-logo-wordmark.webp" alt="Nuvio" width="320" />
-
-  <h1>NuvioMobile-NR (Android Enhanced Edition)</h1>
+  <h1>NuvioMobile-NR (Unofficial Fork)</h1>
 
   <p>
-    نسخة مطوّرة ومخصّصة لأجهزة <strong>Android Mobile</strong> مع دعم متكامل لتجاوز الحجب (SmartDPI + DoH)، إضافات CloudStream3 DEX، محرك التورنت والترجمات الذكي، وتحسينات الأنمي والتعريب.
+    <strong>إصدار مطوّر غير رسمي (Unofficial Fork)</strong> مبني على مشروع <a href="https://github.com/tapframe/NuvioMobile">Nuvio</a> مفتوح المصدر (فرع <code>cmp-rewrite</code>) لأجهزة <strong>Android Mobile</strong>، مع دعم مدمج لتجاوز الحجب (SmartDPI + DoH)، إضافات CloudStream3 DEX، محرك التورنت والترجمات الذكي، وتشفير المفاتيح عبر Android Keystore.
   </p>
 
-  [Releases (نسخ بيتا والإصدارات)](https://github.com/na9oor506/NuvioMobile-NR/releases) · [Source Code](https://github.com/na9oor506/NuvioMobile-NR)
+  <p><em>تنويه: هذا المشروع فورك مستقل وليس إصدارًا رسميًا من فريق Nuvio.</em></p>
+
+  [Releases (الإصدارات)](https://github.com/na9oor506/NuvioMobile-NR/releases) · [Source Code](https://github.com/na9oor506/NuvioMobile-NR)
 
 </div>
 
@@ -38,6 +38,15 @@
 
 ---
 
+## ملاحظات مهمة وحدود معروفة
+
+- **تطبيق مستقل (`com.nuvio.nr`):** يستخدم هذا الفورك معرّف حزمة مستقلًا (`com.nuvio.nr`)، لذلك يُثبّت كتطبيق مستقل بجانب نسخ Nuvio الرسمية أو نسخ `beta` ولا يحدّث فوقها.
+- **أمان إضافات CloudStream (`.cs3`):** تعمل إضافات `.cs3` داخل عملية التطبيق نفسها وبنفس صلاحياته؛ لا تُضف إلا مستودعات تثق بها. يتضمن التطبيق تثبيت بصمة `SHA-256` المرتبط برقم الإصدار للتنبيه عند تغيّر الملف دون رفع الإصدار.
+- **حد معروف في ByeDPI:** قد ينقطع البث مؤقتًا إذا تغيّرت استراتيجية ByeDPI لموقع آخر أثناء تشغيل فيديو يمرّ عبر البروكسي نفسه.
+- **تخزين المفاتيح:** تُحفظ مفاتيح `SubDL` و`SubSource` و`OpenSubtitles` و`DeepSeek` و`TorBox` و`Real-Debrid` مشفّرة عبر Android Keystore.
+
+---
+
 ## البناء من المصدر (Android)
 
 ```bash
@@ -46,6 +55,6 @@ cd NuvioMobile-NR
 ./gradlew :androidApp:assembleFullDebug
 ```
 
-## License
+## License & Attribution
 
-[GNU General Public License v3.0](./LICENSE)
+Licensed under the [GNU General Public License v3.0](./LICENSE), forked from the upstream [Nuvio](https://github.com/tapframe/NuvioMobile) project.
