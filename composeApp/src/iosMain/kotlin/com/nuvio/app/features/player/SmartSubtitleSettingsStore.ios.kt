@@ -16,4 +16,6 @@ actual object SmartSubtitleSettingsStore {
     actual fun smartDpiLearnedCount(): Int = 0
 
     actual fun clearSmartDpiLearned() = Unit
+
+    actual suspend fun testApiKeys(): Map<String, String> = emptyMap()
 }

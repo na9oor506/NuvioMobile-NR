@@ -21,4 +21,5 @@ expect object SmartSubtitleSettingsStore {
     fun update(transform: (SmartSubtitleUiConfig) -> SmartSubtitleUiConfig)
     fun smartDpiLearnedCount(): Int
     fun clearSmartDpiLearned()
+    suspend fun testApiKeys(): Map<String, String>
 }

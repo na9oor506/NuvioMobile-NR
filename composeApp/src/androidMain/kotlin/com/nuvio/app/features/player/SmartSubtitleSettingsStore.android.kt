@@ -29,6 +29,9 @@ actual object SmartSubtitleSettingsStore {
         SmartDpiManager.clearAllLearned()
     }
 
+    actual suspend fun testApiKeys(): Map<String, String> =
+        BuiltInSmartSubtitleEngine.testApiKeys(BuiltInSmartSubtitleEngine.currentConfigSnapshot())
+
     private fun readFromPrefs(): SmartSubtitleUiConfig {
         val prefs = appContext?.getSharedPreferences("nuvio_smart_subtitles", Context.MODE_PRIVATE)
             ?: return SmartSubtitleUiConfig()

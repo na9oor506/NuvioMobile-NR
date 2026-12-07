@@ -2694,4 +2694,7 @@
     <string name="stream_dual_play_via">Play via %1$s</string>
     <string name="stream_last_played">Last played</string>
     <string name="settings_debrid_resolve_both">Both together (TB + RD)</string>
+    <string name="smart_subs_test_keys_title">Test API keys</string>
+    <string name="smart_subs_test_keys_desc">Check SubDL, SubSource, OpenSubtitles, and DeepSeek status</string>
+    <string name="smart_subs_testing_keys">Testing API keys…</string>
 </resources>

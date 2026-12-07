@@ -54,6 +54,7 @@ actual object BuiltInSmartSubtitleEngine {
     private const val TAG = "SmartSubtitlesEngine"
     private const val SEARCH_TIMEOUT_MS = 12_000L
     private val IMDB_NUM_RE = Regex("""(\d{5,9})""")
+    private val IMDB_TT_RE = Regex("""tt(\d{5,9})""", RegexOption.IGNORE_CASE)
     private val SEASON_EP_RE = Regex("""^([^:]+):(\d+):(\d+)$""")
 
     private data class SubCandidate(
@@ -216,12 +217,15 @@ actual object BuiltInSmartSubtitleEngine {
         val rawId = videoId
         val epMatch = SEASON_EP_RE.find(rawId)
         val imdbRaw = epMatch?.groupValues?.get(1) ?: rawId
-        val imdb = IMDB_NUM_RE.find(imdbRaw)?.groupValues?.get(1)?.let { "tt" + it.padStart(7, '0') }
+        val imdb = IMDB_TT_RE.find(imdbRaw)?.groupValues?.get(1)?.let { "tt" + it.padStart(7, '0') }
             ?: runCatching {
                 val tmdbId = com.nuvio.app.features.tmdb.TmdbService.ensureTmdbId(imdbRaw, type)?.toIntOrNull()
                 if (tmdbId != null) com.nuvio.app.features.tmdb.TmdbService.tmdbToImdb(tmdbId, type) else null
             }.getOrNull()
-            ?: return@withContext emptyList()
+            ?: run {
+                Log.w(TAG, "Could not resolve IMDb ID for type=$type videoId=$videoId")
+                return@withContext emptyList()
+            }
         val season = epMatch?.groupValues?.get(2)?.toIntOrNull()
         val episode = epMatch?.groupValues?.get(3)?.toIntOrNull()
         val isSeries = type.equals("series", ignoreCase = true) || type.equals("tv", ignoreCase = true) || epMatch != null
@@ -298,26 +302,28 @@ actual object BuiltInSmartSubtitleEngine {
         arItems.forEachIndexed { idx, item ->
             val tok = register(item, filename.orEmpty(), aiTranslate = false, settings = settings, season = zipSeason, episode = effectiveEp)
             val syncTag = if (item.isReleaseMatch) "🎯 " else ""
+            val labelText = "${idx + 1}. 🇸🇦 $syncTag$epBadge[${item.provider}] ${item.release.take(120)}"
             out += AddonSubtitle(
-                id = "${idx + 1}. $syncTag$epBadge[${item.provider}] ${item.release.take(120)}",
+                id = labelText,
                 url = "http://127.0.0.1:$port/sub/$tok.srt",
                 language = "ara",
-                display = "${idx + 1}. $syncTag$epBadge[${item.provider}] ${item.release.take(120)}",
+                display = labelText,
                 addonName = GROUP_NAME,
-                label = "${idx + 1}. $syncTag$epBadge[${item.provider}] ${item.release.take(120)}",
+                label = labelText,
                 title = item.release
             )
         }
         enItems.forEachIndexed { idx, item ->
             val tok = register(item, filename.orEmpty(), aiTranslate = true, settings = settings, season = zipSeason, episode = effectiveEp)
             val syncTag = if (item.isReleaseMatch) "🎯 " else ""
+            val labelText = "AI-${idx + 1}. 🤖 $syncTag$epBadge[DeepSeek -> AR] ${item.release.take(120)}"
             out += AddonSubtitle(
-                id = "AI-${idx + 1}. $syncTag$epBadge[DeepSeek -> AR] ${item.release.take(120)}",
+                id = labelText,
                 url = "http://127.0.0.1:$port/sub/$tok.srt",
                 language = "ara",
-                display = "AI-${idx + 1}. $syncTag$epBadge[DeepSeek -> AR] ${item.release.take(120)}",
+                display = labelText,
                 addonName = GROUP_NAME,
-                label = "AI-${idx + 1}. $syncTag$epBadge[DeepSeek -> AR] ${item.release.take(120)}",
+                label = labelText,
                 title = item.release
             )
         }
@@ -431,7 +437,10 @@ actual object BuiltInSmartSubtitleEngine {
         }
         val req = Request.Builder().url(sb.toString()).header("User-Agent", "SmartSubtitles/1.0").build()
         return client.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return emptyList()
+            if (!resp.isSuccessful) {
+                Log.w(TAG, "SubDL HTTP ${resp.code} for $imdb")
+                return emptyList()
+            }
             val arr = JSONObject(resp.body.string()).optJSONArray("subtitles") ?: return emptyList()
             val out = ArrayList<SubCandidate>(arr.length())
             for (i in 0 until arr.length()) {
@@ -441,7 +450,11 @@ actual object BuiltInSmartSubtitleEngine {
                 val rawLang = o.optString("lang", "").lowercase()
                 val lang = if (rawLang.startsWith("ar")) "ar" else "en"
                 val rel = o.optString("release_name", o.optString("name", "SubDL")).trim()
-                val fullUrl = if (dl.startsWith("http")) dl else "https://dl.subdl.com$dl"
+                val fullUrl = when {
+                    dl.startsWith("http") -> dl
+                    dl.startsWith("/") -> "https://dl.subdl.com$dl"
+                    else -> "https://dl.subdl.com/$dl"
+                }
                 out += SubCandidate("SubDL", dl, lang, rel, fullUrl)
             }
             out
@@ -459,7 +472,10 @@ actual object BuiltInSmartSubtitleEngine {
         val searchUrl = "https://api.subsource.net/api/v1/movies/search?searchType=imdb&imdb=$imdb"
         val req = Request.Builder().url(searchUrl).header("X-API-Key", apiKey).header("Accept", "application/json").build()
         val movieId = client.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return emptyList()
+            if (!resp.isSuccessful) {
+                Log.w(TAG, "SubSource search HTTP ${resp.code} for $imdb")
+                return emptyList()
+            }
             val data = JSONObject(resp.body.string()).optJSONArray("data") ?: return emptyList()
             if (data.length() == 0) return emptyList()
             data.optJSONObject(0)?.optString("movieId")?.takeIf { it.isNotBlank() }
@@ -467,35 +483,40 @@ actual object BuiltInSmartSubtitleEngine {
                 ?: return emptyList()
         }
 
-        val langQuery = langs.joinToString(",") { if (it == "ar") "arabic" else "english" }
-        val subsUrl = buildString {
-            append("https://api.subsource.net/api/v1/subtitles?movieId=").append(movieId)
-            append("&language=").append(langQuery)
-            if (isSeries && season != null) append("&season=").append(season)
-            if (isSeries && episode != null) append("&episode=").append(episode)
-        }
-        val req2 = Request.Builder().url(subsUrl).header("X-API-Key", apiKey).header("Accept", "application/json").build()
-        return client.newCall(req2).execute().use { resp ->
-            if (!resp.isSuccessful) return emptyList()
-            val data = JSONObject(resp.body.string()).optJSONArray("data") ?: return emptyList()
-            val out = ArrayList<SubCandidate>(data.length())
-            for (i in 0 until data.length()) {
-                val o = data.optJSONObject(i) ?: continue
-                val sid = o.optString("subtitleId", o.optString("id", "")).trim()
-                if (sid.isEmpty()) continue
-                val l = o.optString("language", "").lowercase()
-                val lang = if (l.startsWith("ar")) "ar" else "en"
-                val rel = o.optJSONArray("releaseInfo")?.optString(0) ?: o.optString("releaseName", "SubSource")
-                out += SubCandidate(
-                    provider = "SubSource",
-                    id = sid,
-                    lang = lang,
-                    release = rel.trim(),
-                    downloadUrl = "https://api.subsource.net/api/v1/subtitles/$sid/download"
-                )
+        val out = ArrayList<SubCandidate>()
+        for (reqLang in langs.distinct()) {
+            val langName = if (reqLang == "ar") "arabic" else "english"
+            val subsUrl = buildString {
+                append("https://api.subsource.net/api/v1/subtitles?movieId=").append(movieId)
+                append("&language=").append(langName)
+                if (isSeries && season != null) append("&season=").append(season)
+                if (isSeries && episode != null) append("&episode=").append(episode)
             }
-            out
+            val req2 = Request.Builder().url(subsUrl).header("X-API-Key", apiKey).header("Accept", "application/json").build()
+            client.newCall(req2).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    Log.w(TAG, "SubSource subs HTTP ${resp.code} for $movieId ($langName)")
+                    return@use
+                }
+                val data = JSONObject(resp.body.string()).optJSONArray("data") ?: return@use
+                for (i in 0 until data.length()) {
+                    val o = data.optJSONObject(i) ?: continue
+                    val sid = o.optString("subtitleId", o.optString("id", "")).trim()
+                    if (sid.isEmpty()) continue
+                    val l = o.optString("language", "").lowercase()
+                    val lang = if (l.startsWith("ar")) "ar" else "en"
+                    val rel = o.optJSONArray("releaseInfo")?.optString(0) ?: o.optString("releaseName", "SubSource")
+                    out += SubCandidate(
+                        provider = "SubSource",
+                        id = sid,
+                        lang = lang,
+                        release = rel.trim(),
+                        downloadUrl = "https://api.subsource.net/api/v1/subtitles/$sid/download"
+                    )
+                }
+            }
         }
+        return out
     }
 
     private fun searchOpenSubtitles(
@@ -712,4 +733,6 @@ actual object BuiltInSmartSubtitleEngine {
             deepSeekApiKey = prefs?.getString("deepseek_key", "").orEmpty()
         )
     }
+
+    fun currentConfigSnapshot(): SmartSubtitleConfig = loadConfig()
 }

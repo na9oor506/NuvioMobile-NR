@@ -12,7 +12,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
+import nuvio.composeapp.generated.resources.smart_subs_test_keys_title
+import nuvio.composeapp.generated.resources.smart_subs_test_keys_desc
+import nuvio.composeapp.generated.resources.smart_subs_testing_keys
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -117,6 +122,9 @@ internal fun LazyListScope.integrationsContent(
         var editingField by remember { mutableStateOf<SmartSubKeyField?>(null) }
         var draftValue by remember { mutableStateOf("") }
         var dpiLearnedCount by remember { mutableIntStateOf(SmartSubtitleSettingsStore.smartDpiLearnedCount()) }
+        var apiKeyTestSummary by remember { mutableStateOf<String?>(null) }
+        var isTestingKeys by remember { mutableStateOf(false) }
+        val testScope = rememberCoroutineScope()
 
         val notSetLabel = stringResource(Res.string.smart_subs_not_set)
         val configuredLabel = stringResource(Res.string.smart_subs_configured)
@@ -243,6 +251,32 @@ internal fun LazyListScope.integrationsContent(
                     onClick = {
                         draftValue = smartConfig.deepSeekApiKey
                         editingField = SmartSubKeyField.DEEPSEEK
+                    },
+                )
+                SettingsGroupDivider(isTablet = isTablet)
+                val defaultTestDesc = stringResource(Res.string.smart_subs_test_keys_desc)
+                val testingLabel = stringResource(Res.string.smart_subs_testing_keys)
+                SettingsNavigationRow(
+                    title = stringResource(Res.string.smart_subs_test_keys_title),
+                    description = when {
+                        isTestingKeys -> testingLabel
+                        apiKeyTestSummary != null -> apiKeyTestSummary!!
+                        else -> defaultTestDesc
+                    },
+                    isTablet = isTablet,
+                    onClick = {
+                        if (!isTestingKeys) {
+                            isTestingKeys = true
+                            testScope.launch {
+                                val res = runCatching { SmartSubtitleSettingsStore.testApiKeys() }.getOrElse { emptyMap() }
+                                apiKeyTestSummary = if (res.isEmpty()) {
+                                    defaultTestDesc
+                                } else {
+                                    "SubDL: ${res["subdl"]} • SubSource: ${res["subsource"]} • OpenSub: ${res["opensubtitles"]} • DeepSeek: ${res["deepseek"]}"
+                                }
+                                isTestingKeys = false
+                            }
+                        }
                     },
                 )
             }

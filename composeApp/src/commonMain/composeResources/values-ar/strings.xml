@@ -2574,4 +2574,7 @@
     <string name="stream_dual_play_via">تشغيل عبر %1$s</string>
     <string name="stream_last_played">آخر تشغيل</string>
     <string name="settings_debrid_resolve_both">كلاهما معاً (TB + RD)</string>
+    <string name="smart_subs_test_keys_title">اختبار المفاتيح</string>
+    <string name="smart_subs_test_keys_desc">فحص اتصال SubDL و SubSource و OpenSubtitles و DeepSeek</string>
+    <string name="smart_subs_testing_keys">جارٍ اختبار المفاتيح…</string>
 </resources>
