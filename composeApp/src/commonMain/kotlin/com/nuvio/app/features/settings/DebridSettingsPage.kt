@@ -125,6 +125,7 @@ import nuvio.composeapp.generated.resources.settings_debrid_not_set
 import nuvio.composeapp.generated.resources.settings_debrid_provider_description
 import nuvio.composeapp.generated.resources.settings_debrid_provider_device_description
 import nuvio.composeapp.generated.resources.settings_debrid_resolve_with
+import nuvio.composeapp.generated.resources.settings_debrid_resolve_both
 import nuvio.composeapp.generated.resources.settings_debrid_resolve_with_description
 import nuvio.composeapp.generated.resources.settings_debrid_section_instant_playback
 import nuvio.composeapp.generated.resources.settings_debrid_section_formatting
@@ -223,6 +224,26 @@ internal fun LazyListScope.debridSettingsContent(
         var showResolverProviderDialog by rememberSaveable { mutableStateOf(false) }
         val resolverProviders = settings.resolverServices.map { it.provider }
         val activeResolverProvider = settings.activeResolverCredential?.provider
+        val bothLabel = stringResource(Res.string.settings_debrid_resolve_both)
+        val resolverOptionIds = if (resolverProviders.size > 1) {
+            listOf(com.nuvio.app.features.debrid.DebridProviders.DUAL_PROVIDER_ID) + resolverProviders.map { it.id }
+        } else {
+            resolverProviders.map { it.id }
+        }
+        val selectedResolverOptionId = if (
+            resolverProviders.size > 1 &&
+            settings.preferredResolverProviderId == com.nuvio.app.features.debrid.DebridProviders.DUAL_PROVIDER_ID
+        ) {
+            com.nuvio.app.features.debrid.DebridProviders.DUAL_PROVIDER_ID
+        } else {
+            activeResolverProvider?.id
+        }
+        fun optionLabel(id: String): String =
+            if (id == com.nuvio.app.features.debrid.DebridProviders.DUAL_PROVIDER_ID) {
+                bothLabel
+            } else {
+                resolverProviders.firstOrNull { it.id == id }?.displayName ?: id
+            }
         SettingsSection(
             title = stringResource(Res.string.settings_debrid_section_title),
             isTablet = isTablet,
@@ -250,13 +271,13 @@ internal fun LazyListScope.debridSettingsContent(
                     isTablet = isTablet,
                     onCheckedChange = DebridSettingsRepository::setLinkResolvingEnabled,
                 )
-                if (settings.canResolvePlayableLinks && resolverProviders.size > 1 && activeResolverProvider != null) {
+                if (settings.canResolvePlayableLinks && resolverProviders.size > 1 && selectedResolverOptionId != null) {
                     SettingsGroupDivider(isTablet = isTablet)
                     DebridPreferenceRow(
                         isTablet = isTablet,
                         title = stringResource(Res.string.settings_debrid_resolve_with),
                         description = stringResource(Res.string.settings_debrid_resolve_with_description),
-                        value = activeResolverProvider.displayName,
+                        value = optionLabel(selectedResolverOptionId),
                         enabled = true,
                         onClick = { showResolverProviderDialog = true },
                     )
@@ -271,13 +292,13 @@ internal fun LazyListScope.debridSettingsContent(
             }
         }
 
-        if (showResolverProviderDialog && resolverProviders.size > 1 && activeResolverProvider != null) {
+        if (showResolverProviderDialog && resolverProviders.size > 1 && selectedResolverOptionId != null) {
             DebridSingleChoiceDialog(
                 title = stringResource(Res.string.settings_debrid_resolve_with),
-                selectedValue = activeResolverProvider,
-                options = resolverProviders,
-                label = { provider -> provider.displayName },
-                onSelected = { provider -> DebridSettingsRepository.setPreferredResolverProviderId(provider.id) },
+                selectedValue = selectedResolverOptionId,
+                options = resolverOptionIds,
+                label = { optionLabel(it) },
+                onSelected = DebridSettingsRepository::setPreferredResolverProviderId,
                 onDismiss = { showResolverProviderDialog = false },
             )
         }

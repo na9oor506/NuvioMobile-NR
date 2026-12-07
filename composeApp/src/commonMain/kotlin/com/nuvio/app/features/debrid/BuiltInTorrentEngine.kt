@@ -91,13 +91,20 @@ object BuiltInTorrentEngine {
         episode: Int? = null,
     ): List<StreamItem> = withContext(Dispatchers.Default) {
         val debridSettings = DebridSettingsRepository.snapshot()
-        val hasTorboxOrPm = debridSettings.torboxApiKey.isNotBlank() || debridSettings.premiumizeApiKey.isNotBlank()
+        val pref = debridSettings.preferredResolverProviderId
+        val useBoth = pref.isBlank() || pref == DebridProviders.DUAL_PROVIDER_ID
+        val hasTorboxOrPm = (debridSettings.torboxApiKey.isNotBlank() || debridSettings.premiumizeApiKey.isNotBlank()) &&
+            (useBoth || pref != DebridProviders.REAL_DEBRID_ID)
         val primaryNonRdService = when {
             debridSettings.torboxApiKey.isNotBlank() -> DebridProviders.TORBOX_ID
             debridSettings.premiumizeApiKey.isNotBlank() -> DebridProviders.PREMIUMIZE_ID
             else -> DebridProviders.TORBOX_ID
         }
-        val rdKey = debridSettings.realDebridApiKey.trim()
+        val rdKey = if (useBoth || pref == DebridProviders.REAL_DEBRID_ID) {
+            debridSettings.realDebridApiKey.trim()
+        } else {
+            ""
+        }
 
         val stremioType = if (type.equals("series", ignoreCase = true) || type.equals("tv", ignoreCase = true)) {
             "series"

@@ -105,10 +105,13 @@ object DebridSettingsRepository {
 
     fun setPreferredResolverProviderId(providerId: String) {
         ensureLoaded()
-        val normalized = DebridProviders.byId(providerId)?.id.orEmpty()
-        val next = connectedResolverProviderIds()
-            .firstOrNull { it == normalized }
-            ?: connectedResolverProviderIds().firstOrNull().orEmpty()
+        val connected = connectedResolverProviderIds()
+        val next = if (providerId.equals(DebridProviders.DUAL_PROVIDER_ID, ignoreCase = true) && connected.size > 1) {
+            DebridProviders.DUAL_PROVIDER_ID
+        } else {
+            val normalized = DebridProviders.byId(providerId)?.id.orEmpty()
+            connected.firstOrNull { it == normalized } ?: connected.firstOrNull().orEmpty()
+        }
         if (preferredResolverProviderId == next) return
         preferredResolverProviderId = next
         publish()
@@ -261,12 +264,20 @@ object DebridSettingsRepository {
         }.map { it.id }
 
     private fun normalizePreferredResolverProviderId(save: Boolean = false) {
-        val providerId = DebridProviders.byId(preferredResolverProviderId)?.id.orEmpty()
         val connectedResolverIds = connectedResolverProviderIds()
-        val normalized = if (providerId in connectedResolverIds) {
-            providerId
+        val providerId = if (
+            preferredResolverProviderId == DebridProviders.DUAL_PROVIDER_ID && connectedResolverIds.size > 1
+        ) {
+            DebridProviders.DUAL_PROVIDER_ID
         } else {
-            connectedResolverIds.firstOrNull().orEmpty()
+            DebridProviders.byId(preferredResolverProviderId)?.id.orEmpty()
+        }
+        val normalized = when {
+            providerId == DebridProviders.DUAL_PROVIDER_ID -> DebridProviders.DUAL_PROVIDER_ID
+            connectedResolverIds.isEmpty() -> ""
+            connectedResolverIds.size > 1 && providerId.isBlank() -> DebridProviders.DUAL_PROVIDER_ID
+            providerId in connectedResolverIds -> providerId
+            else -> connectedResolverIds.first()
         }
         if (preferredResolverProviderId != normalized) {
             preferredResolverProviderId = normalized

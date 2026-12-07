@@ -2573,4 +2573,5 @@
     <string name="stream_dual_picker_title">اختر مزوّد التشغيل</string>
     <string name="stream_dual_play_via">تشغيل عبر %1$s</string>
     <string name="stream_last_played">آخر تشغيل</string>
+    <string name="settings_debrid_resolve_both">كلاهما معاً (TB + RD)</string>
 </resources>
