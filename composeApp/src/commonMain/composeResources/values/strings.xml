@@ -2697,4 +2697,8 @@
     <string name="smart_subs_test_keys_title">Test API keys</string>
     <string name="smart_subs_test_keys_desc">Check SubDL, SubSource, OpenSubtitles, and DeepSeek status</string>
     <string name="smart_subs_testing_keys">Testing API keys…</string>
+    <string name="stream_hdr_picker_title">Choose display mode (DV + HDR)</string>
+    <string name="stream_hdr_picker_desc">This source supports both Dolby Vision and HDR. Choose how to play it:</string>
+    <string name="stream_hdr_play_dv">💎 Play in Dolby Vision</string>
+    <string name="stream_hdr_play_hdr">✨ Play in HDR / HDR10</string>
 </resources>

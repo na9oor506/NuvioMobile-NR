@@ -482,6 +482,7 @@ private fun ExoPlayerSurface(
             else -> null
         }
         Log.i(TAG, "Audio downmix: ${audioDownmix?.channels?.settingValue ?: "off"} (bluetooth=$bluetoothOutput)")
+        val forceHdrFallback = PlaybackDisplayModeOverride.forceHdrForNextPlay
         val renderersFactory = SubtitleOffsetRenderersFactory(
             context = context,
             subtitleDelayUsProvider = { latestSubtitleDelayMs.value.toLong() * 1_000L },
@@ -490,6 +491,7 @@ private fun ExoPlayerSurface(
             nightModeProvider = nightMode::get,
             audioDownmix = audioDownmix,
             preferAppAudioDecoder = bluetoothOutput,
+            forceHdrFallback = forceHdrFallback,
             centerMixLevelDbProvider = centerMixLevelDb::get,
             onFfmpegAudioRenderer = ffmpegAudioRenderer::set,
             shouldNormalizeCuePositionProvider = {
@@ -509,7 +511,7 @@ private fun ExoPlayerSurface(
         )
             .setExtensionRendererMode(effectiveDecoderPriority)
             .setEnableDecoderFallback(true)
-            .setMapDV7ToHevc(playerSettings.mapDV7ToHevc)
+            .setMapDV7ToHevc(playerSettings.mapDV7ToHevc || forceHdrFallback)
 
         val trackSelector = DefaultTrackSelector(context).apply {
             var parameters = buildUponParameters()
@@ -3407,6 +3409,7 @@ private class SubtitleOffsetRenderersFactory(
     private val nightModeProvider: () -> NightMode,
     private val audioDownmix: FfmpegAudioDownmix?,
     private val preferAppAudioDecoder: Boolean,
+    private val forceHdrFallback: Boolean,
     private val centerMixLevelDbProvider: () -> Int,
     private val onFfmpegAudioRenderer: (FfmpegAudioRenderer?) -> Unit,
     private val shouldNormalizeCuePositionProvider: () -> Boolean,
@@ -3430,6 +3433,33 @@ private class SubtitleOffsetRenderersFactory(
             )
             .build()
         return AudioSyncTaps.wrapAudioSink(baseAudioSink)
+    }
+
+    override fun buildVideoRenderers(
+        context: Context,
+        extensionRendererMode: Int,
+        mediaCodecSelector: MediaCodecSelector,
+        enableDecoderFallback: Boolean,
+        eventHandler: Handler,
+        eventListener: androidx.media3.exoplayer.video.VideoRendererEventListener,
+        allowedVideoJoiningTimeMs: Long,
+        out: ArrayList<Renderer>,
+    ) {
+        val effectiveSelector = if (forceHdrFallback) {
+            DolbyVisionBlockingMediaCodecSelector(mediaCodecSelector)
+        } else {
+            mediaCodecSelector
+        }
+        super.buildVideoRenderers(
+            context,
+            extensionRendererMode,
+            effectiveSelector,
+            enableDecoderFallback,
+            eventHandler,
+            eventListener,
+            allowedVideoJoiningTimeMs,
+            out,
+        )
     }
 
     override fun buildAudioRenderers(
@@ -3519,6 +3549,26 @@ private class DolbyFreeMediaCodecSelector(
             return decoderInfos
         }
         return decoderInfos.filterNot { it.name.contains("dolby", ignoreCase = true) }
+    }
+}
+
+@androidx.annotation.OptIn(UnstableApi::class)
+private class DolbyVisionBlockingMediaCodecSelector(
+    private val delegate: MediaCodecSelector,
+) : MediaCodecSelector {
+    override fun getDecoderInfos(
+        mimeType: String,
+        requiresSecureDecoder: Boolean,
+        requiresTunnelingDecoder: Boolean,
+    ): List<MediaCodecInfo> {
+        if (mimeType == MimeTypes.VIDEO_DOLBY_VISION) {
+            return emptyList()
+        }
+        return delegate.getDecoderInfos(
+            mimeType,
+            requiresSecureDecoder,
+            requiresTunnelingDecoder,
+        )
     }
 }
 

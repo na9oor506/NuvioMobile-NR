@@ -2577,4 +2577,8 @@
     <string name="smart_subs_test_keys_title">اختبار المفاتيح</string>
     <string name="smart_subs_test_keys_desc">فحص اتصال SubDL و SubSource و OpenSubtitles و DeepSeek</string>
     <string name="smart_subs_testing_keys">جارٍ اختبار المفاتيح…</string>
+    <string name="stream_hdr_picker_title">اختر وضع العرض (DV + HDR)</string>
+    <string name="stream_hdr_picker_desc">هذا المصدر يدعم Dolby Vision و HDR معاً. اختر وضع التشغيل المناسب لشاشتك:</string>
+    <string name="stream_hdr_play_dv">💎 تشغيل بوضع Dolby Vision</string>
+    <string name="stream_hdr_play_hdr">✨ تشغيل بوضع HDR / HDR10</string>
 </resources>

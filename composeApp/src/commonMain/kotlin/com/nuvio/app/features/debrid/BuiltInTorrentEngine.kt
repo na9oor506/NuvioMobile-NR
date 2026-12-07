@@ -405,7 +405,7 @@ object BuiltInTorrentEngine {
         }
         val tags = buildList {
             if (isRemux) add("🎬 REMUX")
-            if (hasDv && hasHdr) add("🌈 DV+HDR") else if (hasDv) add("🌈 DV") else if (hasHdr) add("✨ HDR")
+            if (hasDv && hasHdr) add("💎 DV+HDR") else if (hasDv) add("💎 DV") else if (hasHdr) add("✨ HDR")
             if (isImax) add("📽 IMAX")
             if (hasAtmos) add("🔊 Atmos/DTS-HD")
             if (hasAr) add("🇸🇦 AR")

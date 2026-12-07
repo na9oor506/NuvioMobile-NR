@@ -89,6 +89,7 @@ import com.nuvio.app.features.debrid.DirectDebridPlayableResult
 import com.nuvio.app.features.debrid.DirectDebridPlaybackResolver
 import com.nuvio.app.features.debrid.toastMessage
 import com.nuvio.app.features.player.PlayerSettingsRepository
+import com.nuvio.app.features.player.isHybridDvAndHdr
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import com.nuvio.app.features.watchprogress.WatchProgressEntry
 import com.nuvio.app.features.watched.WatchedRepository
@@ -179,6 +180,7 @@ fun StreamsScreen(
     val noDirectStreamLinkText = stringResource(Res.string.streams_no_direct_link)
     var streamActionsTarget by remember(videoId) { mutableStateOf<StreamItem?>(null) }
     var pendingDualProviderStream by remember(videoId) { mutableStateOf<Pair<StreamItem, Pair<Long?, Float?>>?>(null) }
+    var pendingHdrPickerStream by remember(videoId) { mutableStateOf<Pair<StreamItem, Pair<Long?, Float?>>?>(null) }
     val downloadScope = rememberCoroutineScope()
     var preferredFilterApplied by remember(videoId) { mutableStateOf(false) }
     val episodeProgress = watchProgressUiState.progressForVideo(
@@ -271,10 +273,18 @@ fun StreamsScreen(
                 resumePositionMs = effectiveResumePositionMs,
                 resumeProgressFraction = effectiveResumeProgressFraction,
                 onStreamSelected = { stream, positionMs, progressFraction ->
+                    fun launchStreamWithHdrCheck(chosen: StreamItem) {
+                        if (chosen.isHybridDvAndHdr()) {
+                            pendingHdrPickerStream = chosen to (positionMs to progressFraction)
+                        } else {
+                            com.nuvio.app.features.player.PlaybackDisplayModeOverride.forceHdrForNextPlay = false
+                            onStreamSelected(chosen, positionMs, progressFraction)
+                        }
+                    }
                     if (!stream.dualProviderOptions.isNullOrEmpty() && stream.dualProviderOptions.size > 1) {
                         pendingDualProviderStream = stream to (positionMs to progressFraction)
                     } else {
-                        onStreamSelected(stream, positionMs, progressFraction)
+                        launchStreamWithHdrCheck(stream)
                     }
                 },
                 onStreamLongPress = { stream -> streamActionsTarget = stream },
@@ -297,10 +307,18 @@ fun StreamsScreen(
                 resumePositionMs = effectiveResumePositionMs,
                 resumeProgressFraction = effectiveResumeProgressFraction,
                 onStreamSelected = { stream, positionMs, progressFraction ->
+                    fun launchStreamWithHdrCheck(chosen: StreamItem) {
+                        if (chosen.isHybridDvAndHdr()) {
+                            pendingHdrPickerStream = chosen to (positionMs to progressFraction)
+                        } else {
+                            com.nuvio.app.features.player.PlaybackDisplayModeOverride.forceHdrForNextPlay = false
+                            onStreamSelected(chosen, positionMs, progressFraction)
+                        }
+                    }
                     if (!stream.dualProviderOptions.isNullOrEmpty() && stream.dualProviderOptions.size > 1) {
                         pendingDualProviderStream = stream to (positionMs to progressFraction)
                     } else {
-                        onStreamSelected(stream, positionMs, progressFraction)
+                        launchStreamWithHdrCheck(stream)
                     }
                 },
                 onStreamLongPress = { stream -> streamActionsTarget = stream },
@@ -347,7 +365,12 @@ fun StreamsScreen(
                                 text = cachedPrefix + stringResource(Res.string.stream_dual_play_via, providerName),
                                 onClick = {
                                     pendingDualProviderStream = null
-                                    onStreamSelected(option, resumeCoords.first, resumeCoords.second)
+                                    if (option.isHybridDvAndHdr()) {
+                                        pendingHdrPickerStream = option to resumeCoords
+                                    } else {
+                                        com.nuvio.app.features.player.PlaybackDisplayModeOverride.forceHdrForNextPlay = false
+                                        onStreamSelected(option, resumeCoords.first, resumeCoords.second)
+                                    }
                                 },
                             )
                         }
@@ -355,6 +378,45 @@ fun StreamsScreen(
                 },
                 confirmButton = {
                     androidx.compose.material3.TextButton(onClick = { pendingDualProviderStream = null }) {
+                        Text(text = stringResource(Res.string.action_close))
+                    }
+                },
+            )
+        }
+
+        val hdrPending = pendingHdrPickerStream
+        if (hdrPending != null) {
+            val (chosenStream, resumeCoords) = hdrPending
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { pendingHdrPickerStream = null },
+                title = { Text(text = stringResource(Res.string.stream_hdr_picker_title)) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = stringResource(Res.string.stream_hdr_picker_desc),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        com.nuvio.app.core.ui.NuvioPrimaryButton(
+                            text = stringResource(Res.string.stream_hdr_play_dv),
+                            onClick = {
+                                pendingHdrPickerStream = null
+                                com.nuvio.app.features.player.PlaybackDisplayModeOverride.forceHdrForNextPlay = false
+                                onStreamSelected(chosenStream, resumeCoords.first, resumeCoords.second)
+                            },
+                        )
+                        com.nuvio.app.core.ui.NuvioPrimaryButton(
+                            text = stringResource(Res.string.stream_hdr_play_hdr),
+                            onClick = {
+                                pendingHdrPickerStream = null
+                                com.nuvio.app.features.player.PlaybackDisplayModeOverride.forceHdrForNextPlay = true
+                                onStreamSelected(chosenStream, resumeCoords.first, resumeCoords.second)
+                            },
+                        )
+                    }
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = { pendingHdrPickerStream = null }) {
                         Text(text = stringResource(Res.string.action_close))
                     }
                 },

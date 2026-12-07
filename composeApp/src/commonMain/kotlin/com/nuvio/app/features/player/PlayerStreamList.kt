@@ -38,6 +38,10 @@ import nuvio.composeapp.generated.resources.action_close
 import nuvio.composeapp.generated.resources.compose_player_no_streams_found
 import nuvio.composeapp.generated.resources.stream_dual_picker_title
 import nuvio.composeapp.generated.resources.stream_dual_play_via
+import nuvio.composeapp.generated.resources.stream_hdr_picker_title
+import nuvio.composeapp.generated.resources.stream_hdr_picker_desc
+import nuvio.composeapp.generated.resources.stream_hdr_play_dv
+import nuvio.composeapp.generated.resources.stream_hdr_play_hdr
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -123,6 +127,7 @@ internal fun PlayerStreamList(
             }
             val formatStreamSize = rememberStreamSizeLabelFormat()
             var pendingDualProviderStream by remember { mutableStateOf<StreamItem?>(null) }
+            var pendingHdrPickerStream by remember { mutableStateOf<StreamItem?>(null) }
             val dualPending = pendingDualProviderStream
             if (dualPending != null && !dualPending.dualProviderOptions.isNullOrEmpty()) {
                 val options = dualPending.dualProviderOptions.orEmpty()
@@ -140,7 +145,12 @@ internal fun PlayerStreamList(
                                     text = cachedPrefix + stringResource(Res.string.stream_dual_play_via, providerName),
                                     onClick = {
                                         pendingDualProviderStream = null
-                                        onStreamSelected(option)
+                                        if (option.isHybridDvAndHdr()) {
+                                            pendingHdrPickerStream = option
+                                        } else {
+                                            PlaybackDisplayModeOverride.forceHdrForNextPlay = false
+                                            onStreamSelected(option)
+                                        }
                                     },
                                 )
                             }
@@ -148,6 +158,43 @@ internal fun PlayerStreamList(
                     },
                     confirmButton = {
                         androidx.compose.material3.TextButton(onClick = { pendingDualProviderStream = null }) {
+                            Text(text = stringResource(Res.string.action_close))
+                        }
+                    },
+                )
+            }
+            val hdrPending = pendingHdrPickerStream
+            if (hdrPending != null) {
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { pendingHdrPickerStream = null },
+                    title = { Text(text = stringResource(Res.string.stream_hdr_picker_title)) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = stringResource(Res.string.stream_hdr_picker_desc),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            com.nuvio.app.core.ui.NuvioPrimaryButton(
+                                text = stringResource(Res.string.stream_hdr_play_dv),
+                                onClick = {
+                                    pendingHdrPickerStream = null
+                                    PlaybackDisplayModeOverride.forceHdrForNextPlay = false
+                                    onStreamSelected(hdrPending)
+                                },
+                            )
+                            com.nuvio.app.core.ui.NuvioPrimaryButton(
+                                text = stringResource(Res.string.stream_hdr_play_hdr),
+                                onClick = {
+                                    pendingHdrPickerStream = null
+                                    PlaybackDisplayModeOverride.forceHdrForNextPlay = true
+                                    onStreamSelected(hdrPending)
+                                },
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        androidx.compose.material3.TextButton(onClick = { pendingHdrPickerStream = null }) {
                             Text(text = stringResource(Res.string.action_close))
                         }
                     },
@@ -177,7 +224,10 @@ internal fun PlayerStreamList(
                         onClick = {
                             if (!stream.dualProviderOptions.isNullOrEmpty() && stream.dualProviderOptions.size > 1) {
                                 pendingDualProviderStream = stream
+                            } else if (stream.isHybridDvAndHdr()) {
+                                pendingHdrPickerStream = stream
                             } else {
+                                PlaybackDisplayModeOverride.forceHdrForNextPlay = false
                                 onStreamSelected(stream)
                             }
                         },
