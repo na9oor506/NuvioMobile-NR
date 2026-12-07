@@ -22,6 +22,7 @@ node_modules/
 logs/
 analysis/
 Docs
+!docs/known-test-failures.md
 SUPPORTER_COSMETICS.md
 supabase/migrations/
 keystore/
@@ -33,6 +34,7 @@ AGENTS.md
 PERFORMANCE_FINDINGS.md
 scripts/*
 !scripts/sign-ios-device-app.py
+!scripts/nr-invariants.sh
 iosApp/Configuration/DeviceSigning.local.json
 
 # Local MPVKit iOS build environment (sparse APFS image, see MPVKit docs)
