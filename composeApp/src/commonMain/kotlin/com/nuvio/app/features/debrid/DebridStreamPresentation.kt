@@ -24,7 +24,9 @@ object DebridStreamPresentation {
                 mergedDebridStreams.any { stream -> stream.badges.isNotEmpty() }
             val presentedDebridStreams = applyPreferencesWithFacts(mergedDebridStreams, settings)
                 .map { (stream, facts) ->
-                    if (shouldFormatStreams) {
+                    val formatThisStream = settings.hasCustomStreamFormatting ||
+                        (shouldFormatStreams && stream.addonId != BuiltInTorrentEngine.ADDON_ID)
+                    if (formatThisStream) {
                         formatter.format(stream, settings, facts)
                     } else {
                         stream
@@ -98,7 +100,11 @@ object DebridStreamPresentation {
                 unkeyed += stream
                 continue
             }
-            val fileIdx = stream.fileIdx ?: stream.clientResolve?.fileIdx
+            val fileIdx = if (stream.addonId == BuiltInTorrentEngine.ADDON_ID) {
+                null
+            } else {
+                stream.fileIdx ?: stream.clientResolve?.fileIdx
+            }
             grouped.getOrPut(hash to fileIdx) { ArrayList(2) }.add(stream)
         }
         val result = ArrayList<StreamItem>(grouped.size + unkeyed.size)
@@ -115,13 +121,26 @@ object DebridStreamPresentation {
                     }
                 }
                 val primary = ordered.first()
+                val anyCached = ordered.any { it.debridCacheStatus?.state == StreamDebridCacheState.CACHED }
+                val dualName = if (primary.addonId == BuiltInTorrentEngine.ADDON_ID) {
+                    val base = primary.name.orEmpty()
+                        .removePrefix("${BuiltInTorrentEngine.GROUP_NAME} ·")
+                        .removePrefix("⚡ [RD]")
+                        .removePrefix("[RD]")
+                        .trim()
+                    val prefix = if (anyCached) "⚡ [TB+RD]" else "[TB+RD]"
+                    if (base.isNotEmpty()) "$prefix $base" else prefix
+                } else {
+                    primary.name
+                }
                 result += primary.copy(
+                    name = dualName,
                     debridCacheStatus = StreamDebridCacheStatus(
                         providerId = DebridProviders.DUAL_PROVIDER_ID,
                         providerName = ordered.joinToString(" + ") {
                             DebridProviders.displayName(it.debridCacheStatus?.providerId ?: it.clientResolve?.service)
                         },
-                        state = StreamDebridCacheState.CACHED,
+                        state = if (anyCached) StreamDebridCacheState.CACHED else StreamDebridCacheState.UNKNOWN,
                         cachedName = primary.debridCacheStatus?.cachedName,
                         cachedSize = primary.debridCacheStatus?.cachedSize,
                     ),

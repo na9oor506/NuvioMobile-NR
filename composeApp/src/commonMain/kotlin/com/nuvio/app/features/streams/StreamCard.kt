@@ -152,6 +152,7 @@ internal fun StreamCard(
                     style = MaterialTheme.typography.bodySmall.copy(
                         fontSize = 12.sp,
                         lineHeight = 18.sp,
+                        textDirection = androidx.compose.ui.text.style.TextDirection.Content,
                     ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

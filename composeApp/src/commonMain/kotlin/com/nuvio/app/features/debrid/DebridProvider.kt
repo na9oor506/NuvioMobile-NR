@@ -95,7 +95,8 @@ object DebridProviders {
         else byId(id)?.displayName ?: id.toFallbackDisplayName()
 
     fun shortName(id: String?): String =
-        byId(id)?.shortName ?: id?.trim()?.takeIf { it.isNotBlank() }?.uppercase().orEmpty()
+        if (id == DUAL_PROVIDER_ID) "TB+RD"
+        else byId(id)?.shortName ?: id?.trim()?.takeIf { it.isNotBlank() }?.uppercase().orEmpty()
 
     fun configuredServices(settings: DebridSettings): List<DebridServiceCredential> =
         registered.mapNotNull { provider ->
