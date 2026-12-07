@@ -225,10 +225,12 @@ object BuiltInTorrentEngine {
                     ),
                     clientResolve = rdHash?.let { hash ->
                         StreamClientResolve(
+                            type = "debrid",
                             infoHash = hash,
                             fileIdx = rdFileIdx,
                             filename = cleanFilename,
                             service = DebridProviders.REAL_DEBRID_ID,
+                            isCached = true,
                         )
                     },
                     debridCacheStatus = StreamDebridCacheStatus(
@@ -308,10 +310,12 @@ object BuiltInTorrentEngine {
                         filename = cleanFilename,
                     ),
                     clientResolve = StreamClientResolve(
+                        type = "debrid",
                         infoHash = infoHash,
                         fileIdx = fileIdx,
                         filename = cleanFilename,
                         service = serviceId,
+                        isCached = true,
                     ),
                 )
                 list += ScoredEntry(
@@ -337,10 +341,12 @@ object BuiltInTorrentEngine {
                             title = "$cleanFilename\n${rdParsed.metaLine}",
                             description = "$cleanFilename\n${rdParsed.metaLine}",
                             clientResolve = StreamClientResolve(
+                                type = "debrid",
                                 infoHash = infoHash,
                                 fileIdx = fileIdx,
                                 filename = cleanFilename,
                                 service = DebridProviders.REAL_DEBRID_ID,
+                                isCached = true,
                             ),
                         ),
                     )

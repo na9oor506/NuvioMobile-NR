@@ -13,6 +13,7 @@ import com.nuvio.app.features.streams.StreamItem
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.test.assertFalse
 
 class DebridStreamPresentationTest {
@@ -519,4 +520,75 @@ class DebridStreamPresentationTest {
                 ),
             ),
         )
+
+    @Test
+    fun `merges Smart Torrents TorBox and Real-Debrid into single TB+RD card`() {
+        val hash = "0123456789abcdef0123456789abcdef01234567"
+        val tb = StreamItem(
+            name = "Smart Torrents · 4K · REMUX",
+            description = "Movie.2026.2160p.REMUX.mkv\n💾 91.2 GB · 🎬 REMUX · Torrentio",
+            infoHash = hash,
+            fileIdx = 0,
+            addonName = BuiltInTorrentEngine.GROUP_NAME,
+            addonId = BuiltInTorrentEngine.ADDON_ID,
+            behaviorHints = StreamBehaviorHints(filename = "Movie.2026.2160p.REMUX.mkv", videoSize = 91_200_000_000L),
+            clientResolve = StreamClientResolve(
+                type = "debrid",
+                infoHash = hash,
+                fileIdx = 0,
+                filename = "Movie.2026.2160p.REMUX.mkv",
+                service = DebridProviders.TORBOX_ID,
+                isCached = true,
+            ),
+        )
+        val rd = StreamItem(
+            name = "⚡ [RD] 4K · REMUX",
+            description = "Movie.2026.2160p.REMUX.mkv\n💾 91.2 GB · 🎬 REMUX · Torrentio",
+            infoHash = hash,
+            fileIdx = null,
+            addonName = BuiltInTorrentEngine.GROUP_NAME,
+            addonId = BuiltInTorrentEngine.ADDON_ID,
+            behaviorHints = StreamBehaviorHints(filename = "Movie.2026.2160p.REMUX.mkv", videoSize = 91_200_000_000L),
+            clientResolve = StreamClientResolve(
+                type = "debrid",
+                infoHash = hash,
+                fileIdx = null,
+                filename = "Movie.2026.2160p.REMUX.mkv",
+                service = DebridProviders.REAL_DEBRID_ID,
+                isCached = true,
+            ),
+            debridCacheStatus = StreamDebridCacheStatus(
+                providerId = DebridProviders.REAL_DEBRID_ID,
+                providerName = "Real-Debrid",
+                state = StreamDebridCacheState.CACHED,
+            ),
+        )
+
+        val settings = DebridSettings(
+            enabled = true,
+            providerApiKeys = mapOf(
+                DebridProviders.TORBOX_ID to "tb_key",
+                DebridProviders.REAL_DEBRID_ID to "rd_key",
+            ),
+            preferredResolverProviderId = DebridProviders.DUAL_PROVIDER_ID,
+        )
+
+        val presented = DebridStreamPresentation.apply(
+            groups = listOf(
+                AddonStreamGroup(
+                    addonName = BuiltInTorrentEngine.GROUP_NAME,
+                    addonId = BuiltInTorrentEngine.ADDON_ID,
+                    streams = listOf(tb, rd),
+                ),
+            ),
+            settings = settings,
+        ).single().streams
+
+        assertEquals(1, presented.size)
+        val merged = presented.single()
+        assertEquals(DebridProviders.DUAL_PROVIDER_ID, merged.debridCacheStatus?.providerId)
+        assertEquals(2, merged.dualProviderOptions?.size)
+        assertTrue(merged.name?.contains("[TB+RD]") == true, "Expected [TB+RD] in ${merged.name}")
+        assertTrue(merged.dualProviderOptions!!.all { it.isDirectDebridStream && it.isAddonDebridCandidate })
+    }
 }
