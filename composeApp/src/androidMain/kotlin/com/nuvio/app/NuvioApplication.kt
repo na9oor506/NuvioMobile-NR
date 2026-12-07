@@ -31,6 +31,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         super.onCreate()
         SmartDpiManager.init(this)
         com.nuvio.app.features.player.BuiltInSmartSubtitleEngine.init(this)
+        com.nuvio.app.features.player.SmartSubtitleSettingsStore.init(this)
     }
 
     override fun newImageLoader(context: android.content.Context): ImageLoader {

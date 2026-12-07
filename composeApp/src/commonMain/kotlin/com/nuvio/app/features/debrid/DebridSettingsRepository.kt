@@ -81,6 +81,10 @@ object DebridSettingsRepository {
         } else {
             providerApiKeys + (provider.id to normalized)
         }
+        if (normalized.isNotBlank() && !enabled) {
+            enabled = true
+            DebridSettingsStorage.saveEnabled(true)
+        }
         normalizePreferredResolverProviderId(save = true)
         disableIfNoResolver()
         publish()

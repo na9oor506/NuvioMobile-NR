@@ -237,6 +237,7 @@ private class LocalDebridAddonStreamResolver(
 
         return when (account.provider.id) {
             DebridProviders.TORBOX_ID -> resolveTorbox(stream, resolve, apiKey, magnet, season, episode)
+            DebridProviders.REAL_DEBRID_ID -> resolveRealDebrid(stream, resolve, apiKey, magnet, season, episode)
             DebridProviders.PREMIUMIZE_ID -> resolvePremiumizeDirectDownload(
                 apiKey = apiKey,
                 source = magnet,
@@ -249,6 +250,69 @@ private class LocalDebridAddonStreamResolver(
             )
             else -> DirectDebridResolveResult.Error
         }
+    }
+
+    private suspend fun resolveRealDebrid(
+        stream: StreamItem,
+        resolve: StreamClientResolve,
+        apiKey: String,
+        magnet: String,
+        season: Int?,
+        episode: Int?,
+    ): DirectDebridResolveResult {
+        val addResp = RealDebridApiClient.addMagnet(apiKey, magnet)
+        if (addResp.status == 401 || addResp.status == 403) return DirectDebridResolveResult.MissingApiKey
+        val torrentId = addResp.body?.id?.takeIf { addResp.isSuccessful && it.isNotBlank() }
+            ?: return DirectDebridResolveResult.Error
+
+        val initialInfo = RealDebridApiClient.getTorrentInfo(apiKey, torrentId).body
+        val infoFiles = initialInfo?.files.orEmpty()
+        val selectedFileIds = if (infoFiles.isNotEmpty()) {
+            val videoExts = setOf("mkv", "mp4", "avi", "mov", "wmv", "m4v", "ts", "webm")
+            val candidates = infoFiles.filter { f ->
+                val ext = f.path.orEmpty().substringAfterLast('.', "").lowercase()
+                ext in videoExts
+            }.ifEmpty { infoFiles }
+            val chosen = if (season != null && episode != null) {
+                val seRegex = Regex("""(?i)\bs0?$season[.\s_-]*e0?$episode\b""")
+                candidates.firstOrNull { seRegex.containsMatchIn(it.path.orEmpty()) }
+                    ?: candidates.maxByOrNull { it.bytes ?: 0L }
+            } else if (resolve.fileIdx != null && resolve.fileIdx in infoFiles.indices) {
+                infoFiles[resolve.fileIdx]
+            } else {
+                candidates.maxByOrNull { it.bytes ?: 0L }
+            }
+            chosen?.id?.toString() ?: "all"
+        } else {
+            "all"
+        }
+
+        RealDebridApiClient.selectFiles(apiKey, torrentId, selectedFileIds)
+        var finalInfo: RealDebridTorrentInfoDto? = null
+        repeat(6) { attempt ->
+            val polled = RealDebridApiClient.getTorrentInfo(apiKey, torrentId).body
+            finalInfo = polled
+            if (polled?.status.equals("downloaded", ignoreCase = true) && !polled?.links.isNullOrEmpty()) {
+                return@repeat
+            }
+            if (polled?.status.equals("magnet_error", ignoreCase = true) ||
+                polled?.status.equals("error", ignoreCase = true) ||
+                polled?.status.equals("dead", ignoreCase = true)
+            ) {
+                return DirectDebridResolveResult.Error
+            }
+            if (attempt < 5) kotlinx.coroutines.delay(1_200L)
+        }
+        val link = finalInfo?.links?.firstOrNull() ?: return DirectDebridResolveResult.Error
+        val unrestrictResp = RealDebridApiClient.unrestrictLink(apiKey, link)
+        if (unrestrictResp.status == 401 || unrestrictResp.status == 403) return DirectDebridResolveResult.MissingApiKey
+        val unrestricted = unrestrictResp.body
+        val url = unrestricted?.download?.takeIf { it.isNotBlank() } ?: return DirectDebridResolveResult.Error
+        return DirectDebridResolveResult.Success(
+            url = url,
+            filename = unrestricted.filename ?: stream.behaviorHints.filename,
+            videoSize = unrestricted.filesize ?: stream.behaviorHints.videoSize,
+        )
     }
 
     private suspend fun resolveTorbox(

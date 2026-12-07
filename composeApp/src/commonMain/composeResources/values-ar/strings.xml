@@ -2548,4 +2548,26 @@
     <string name="plugins_scraper_timeout_desc">الحد الأقصى لكل مزوّد (%1$d ث)</string>
     <string name="plugins_health_check_button">فحص صحة جميع المزوّدين</string>
     <string name="plugins_health_check_running">جاري فحص المزوّدين…</string>
+    <string name="smart_subs_section_title">الترجمة الذكية (Smart Subtitles)</string>
+    <string name="smart_subs_enable_title">تفعيل الترجمة الذكية</string>
+    <string name="smart_subs_enable_desc">جلب الترجمات من SubDL وSubSource وOpenSubtitles مباشرة من الجهاز</string>
+    <string name="smart_subs_rtl_title">إصلاح العربية واتجاه النص (RTL)</string>
+    <string name="smart_subs_rtl_desc">تصحيح الترميز العربي وإضافة علامات الاتجاه الصحيح</string>
+    <string name="smart_subs_ads_title">حذف إعلانات الترجمة</string>
+    <string name="smart_subs_ads_desc">إزالة روابط المواقع وإعلانات المترجمين تلقائياً</string>
+    <string name="smart_subs_hi_title">حذف وصف الصم (HI/SDH)</string>
+    <string name="smart_subs_hi_desc">إزالة النصوص الوصفية مثل [موسيقى] أو (ضحك)</string>
+    <string name="smart_subs_ai_title">الترجمة بالذكاء الاصطناعي (DeepSeek)</string>
+    <string name="smart_subs_ai_desc">ترجمة الترجمات الإنجليزية إلى العربية عند الطلب</string>
+    <string name="smart_subs_not_set">غير مضبوط (اضغط للإدخال)</string>
+    <string name="smart_subs_configured">تم الضبط ✓</string>
+    <string name="smart_subs_subdl_key">مفتاح SubDL API</string>
+    <string name="smart_subs_subsource_key">مفتاح SubSource API</string>
+    <string name="smart_subs_opensubtitles_key">مفتاح OpenSubtitles API</string>
+    <string name="smart_subs_opensubtitles_user">اسم مستخدم OpenSubtitles</string>
+    <string name="smart_subs_opensubtitles_pass">كلمة مرور OpenSubtitles</string>
+    <string name="smart_subs_deepseek_key">مفتاح DeepSeek AI API</string>
+    <string name="smart_dpi_section_title">تجاوز الحجب الذكي (SmartDPI + DoH)</string>
+    <string name="smart_dpi_clear_title">مسح ذاكرة المواقع المتعلّمة</string>
+    <string name="smart_dpi_clear_desc">المواقع المحفوظة حالياً: %1$d</string>
 </resources>

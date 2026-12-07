@@ -2668,4 +2668,26 @@
     <string name="plugins_scraper_timeout_desc">Max seconds per provider (%1$ds)</string>
     <string name="plugins_health_check_button">Health check all</string>
     <string name="plugins_health_check_running">Checking providers…</string>
+    <string name="smart_subs_section_title">Smart Subtitles</string>
+    <string name="smart_subs_enable_title">Enable Smart Subtitles</string>
+    <string name="smart_subs_enable_desc">Search SubDL, SubSource, and OpenSubtitles directly on-device</string>
+    <string name="smart_subs_rtl_title">Fix Arabic RTL &amp; encoding</string>
+    <string name="smart_subs_rtl_desc">Repair Windows-1256 encoding and apply RTL markers</string>
+    <string name="smart_subs_ads_title">Remove subtitle ads</string>
+    <string name="smart_subs_ads_desc">Strip translator promos and website watermarks</string>
+    <string name="smart_subs_hi_title">Remove hearing-impaired tags</string>
+    <string name="smart_subs_hi_desc">Strip [music], (laughter), and SDH cues</string>
+    <string name="smart_subs_ai_title">DeepSeek AI translation</string>
+    <string name="smart_subs_ai_desc">Translate English subtitles to Arabic on-demand</string>
+    <string name="smart_subs_not_set">Not configured (tap to enter)</string>
+    <string name="smart_subs_configured">Configured</string>
+    <string name="smart_subs_subdl_key">SubDL API Key</string>
+    <string name="smart_subs_subsource_key">SubSource API Key</string>
+    <string name="smart_subs_opensubtitles_key">OpenSubtitles API Key</string>
+    <string name="smart_subs_opensubtitles_user">OpenSubtitles Username</string>
+    <string name="smart_subs_opensubtitles_pass">OpenSubtitles Password</string>
+    <string name="smart_subs_deepseek_key">DeepSeek API Key</string>
+    <string name="smart_dpi_section_title">SmartDPI + DoH</string>
+    <string name="smart_dpi_clear_title">Clear learned DPI hosts</string>
+    <string name="smart_dpi_clear_desc">%1$d bypassed domains cached</string>
 </resources>
