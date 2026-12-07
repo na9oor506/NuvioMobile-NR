@@ -116,7 +116,7 @@ data class StreamItem(
         get() = clientResolve?.isDirectDebridCandidate == true
 
     val isInstalledAddonStream: Boolean
-        get() = addonId.startsWith("addon:")
+        get() = addonId.startsWith("addon:") || addonId == com.nuvio.app.features.debrid.BuiltInTorrentEngine.ADDON_ID
 
     val isTorrentStream: Boolean
         get() = !isUsenet && !isDirectDebridStream && (

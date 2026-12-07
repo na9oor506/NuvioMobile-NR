@@ -34,7 +34,10 @@ import com.nuvio.app.features.streams.StreamsUiState
 import com.nuvio.app.features.streams.isSelectableForPlayback
 import com.nuvio.app.features.streams.rememberStreamSizeLabelFormat
 import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.action_close
 import nuvio.composeapp.generated.resources.compose_player_no_streams_found
+import nuvio.composeapp.generated.resources.stream_dual_picker_title
+import nuvio.composeapp.generated.resources.stream_dual_play_via
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -119,6 +122,35 @@ internal fun PlayerStreamList(
                 listState.scrollToItem(currentStreamIndex)
             }
             val formatStreamSize = rememberStreamSizeLabelFormat()
+            var pendingDualProviderStream by remember { mutableStateOf<StreamItem?>(null) }
+            val dualPending = pendingDualProviderStream
+            if (dualPending != null && !dualPending.dualProviderOptions.isNullOrEmpty()) {
+                val options = dualPending.dualProviderOptions.orEmpty()
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { pendingDualProviderStream = null },
+                    title = { Text(text = stringResource(Res.string.stream_dual_picker_title)) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            options.forEach { option ->
+                                val providerId = option.debridCacheStatus?.providerId ?: option.clientResolve?.service
+                                val providerName = com.nuvio.app.features.debrid.DebridProviders.displayName(providerId)
+                                com.nuvio.app.core.ui.NuvioPrimaryButton(
+                                    text = stringResource(Res.string.stream_dual_play_via, providerName),
+                                    onClick = {
+                                        pendingDualProviderStream = null
+                                        onStreamSelected(option)
+                                    },
+                                )
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        androidx.compose.material3.TextButton(onClick = { pendingDualProviderStream = null }) {
+                            Text(text = stringResource(Res.string.action_close))
+                        }
+                    },
+                )
+            }
             CompositionLocalProvider(LocalStreamSizeLabelFormat provides formatStreamSize) {
             LazyColumn(
                 state = listState,
@@ -140,7 +172,13 @@ internal fun PlayerStreamList(
                         badgePlacement = streamBadgeSettings.badgePlacement,
                         isCurrent = index == currentStreamIndex,
                         currentLabel = currentLabel,
-                        onClick = { onStreamSelected(stream) },
+                        onClick = {
+                            if (!stream.dualProviderOptions.isNullOrEmpty() && stream.dualProviderOptions.size > 1) {
+                                pendingDualProviderStream = stream
+                            } else {
+                                onStreamSelected(stream)
+                            }
+                        },
                     )
                 }
                 if (streamsUiState.isAnyLoading) {

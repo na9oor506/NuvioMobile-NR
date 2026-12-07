@@ -128,8 +128,7 @@ object DirectDebridPlaybackResolver {
             return false
         }
         val providerId = DebridProviders.byId(stream.clientResolve?.service)?.id ?: return false
-        return providerId == settings.activeResolverProviderId &&
-            settings.apiKeyFor(providerId).isNotBlank() &&
+        return settings.apiKeyFor(providerId).isNotBlank() &&
             DebridProviderApis.apiFor(providerId) != null
     }
 
@@ -140,9 +139,6 @@ object DirectDebridPlaybackResolver {
         val providerId = DebridProviders.byId(stream.clientResolve?.service)?.id
             ?: return DirectDebridResolveResult.Error
         val settings = DebridSettingsRepository.snapshot()
-        if (providerId != settings.activeResolverProviderId) {
-            return DirectDebridResolveResult.Stale
-        }
         val apiKey = settings
             .apiKeyFor(providerId)
             .trim()

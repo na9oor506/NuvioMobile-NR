@@ -125,7 +125,15 @@ object BuiltInTorrentEngine {
                 sources.forEach { (name, priority, url) ->
                     jobs += async {
                         withTimeoutOrNull(SOURCE_TIMEOUT_MS) {
-                            fetchSource(name, primaryNonRdService, priority, url, reqSeason, reqEpisode)
+                            fetchSource(
+                                sourceName = name,
+                                serviceId = primaryNonRdService,
+                                priority = priority,
+                                url = url,
+                                reqSeason = reqSeason,
+                                reqEpisode = reqEpisode,
+                                alsoEmitRealDebrid = rdKey.isNotBlank(),
+                            )
                         }.orEmpty()
                     }
                 }
@@ -198,7 +206,7 @@ object BuiltInTorrentEngine {
                     name = parsed.displayName,
                     title = "$cleanFilename\n${parsed.metaLine}",
                     description = "$cleanFilename\n${parsed.metaLine}",
-                    url = streamUrl,
+                    url = if (rdHash == null) streamUrl else null,
                     infoHash = rdHash,
                     fileIdx = rdFileIdx,
                     addonName = GROUP_NAME,
@@ -225,7 +233,7 @@ object BuiltInTorrentEngine {
                 list += ScoredEntry(
                     source = "Torrentio-RD",
                     serviceId = DebridProviders.REAL_DEBRID_ID,
-                    priority = 3,
+                    priority = 4,
                     resolutionRank = parsed.resRank,
                     sizeBytes = videoSize ?: 0L,
                     qualityTieBreak = parsed.tieBreak,
@@ -247,6 +255,7 @@ object BuiltInTorrentEngine {
         url: String,
         reqSeason: Int?,
         reqEpisode: Int?,
+        alsoEmitRealDebrid: Boolean = false,
     ): List<ScoredEntry> {
         return try {
             val body = httpGetText(url)
@@ -307,6 +316,28 @@ object BuiltInTorrentEngine {
                     qualityTieBreak = parsed.tieBreak,
                     stream = stream,
                 )
+                if (alsoEmitRealDebrid && serviceId != DebridProviders.REAL_DEBRID_ID) {
+                    val rdParsed = scoreAndFormat(allText, videoSize, sourceName, "[RD]")
+                    list += ScoredEntry(
+                        source = sourceName,
+                        serviceId = DebridProviders.REAL_DEBRID_ID,
+                        priority = priority,
+                        resolutionRank = rdParsed.resRank,
+                        sizeBytes = videoSize ?: 0L,
+                        qualityTieBreak = rdParsed.tieBreak,
+                        stream = stream.copy(
+                            name = rdParsed.displayName,
+                            title = "$cleanFilename\n${rdParsed.metaLine}",
+                            description = "$cleanFilename\n${rdParsed.metaLine}",
+                            clientResolve = StreamClientResolve(
+                                infoHash = infoHash,
+                                fileIdx = fileIdx,
+                                filename = cleanFilename,
+                                service = DebridProviders.REAL_DEBRID_ID,
+                            ),
+                        ),
+                    )
+                }
             }
             list
         } catch (e: Exception) {

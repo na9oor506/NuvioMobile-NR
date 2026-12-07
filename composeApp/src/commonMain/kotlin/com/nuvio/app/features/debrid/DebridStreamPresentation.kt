@@ -128,7 +128,7 @@ object DebridStreamPresentation {
                     dualProviderOptions = ordered,
                 )
             } else {
-                result += group.first()
+                result.addAll(group)
             }
         }
         result += unkeyed
