@@ -3,6 +3,7 @@ package com.nuvio.app.core.security
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import android.util.Log
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -13,16 +14,21 @@ import javax.crypto.spec.GCMParameterSpec
  * Encrypts and decrypts local sensitive credentials (API keys, passwords) using
  * an AES-256-GCM key stored in AndroidKeyStore.
  *
- * Values encrypted by this helper are prefixed with "v1:". Any legacy plaintext
- * value without the prefix is returned as-is on read and upgraded on the next save.
+ * Values encrypted by this helper are prefixed with "v1:".
  */
 internal object AndroidKeystoreCipher {
+    private const val TAG = "AndroidKeystoreCipher"
     private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
     private const val KEY_ALIAS = "nuvio_nr_secrets_v1"
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val PREFIX = "v1:"
     private const val IV_LEN_BYTES = 12
     private const val TAG_BITS = 128
+
+    fun needsMigration(stored: String?): Boolean {
+        val raw = stored.orEmpty()
+        return raw.isNotBlank() && !raw.startsWith(PREFIX)
+    }
 
     private fun getOrCreateKey(): SecretKey? = runCatching {
         val ks = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
@@ -39,6 +45,8 @@ internal object AndroidKeystoreCipher {
             generator.init(spec)
             generator.generateKey()
         }
+    }.onFailure { err ->
+        Log.e(TAG, "AndroidKeyStore unavailable: ${err.javaClass.simpleName}: ${err.message}")
     }.getOrNull()
 
     fun encrypt(plaintext: String): String {
@@ -54,6 +62,8 @@ internal object AndroidKeystoreCipher {
             System.arraycopy(iv, 0, combined, 0, iv.size)
             System.arraycopy(ct, 0, combined, iv.size, ct.size)
             PREFIX + Base64.encodeToString(combined, Base64.NO_WRAP)
+        }.onFailure { err ->
+            Log.e(TAG, "Keystore encryption failed: ${err.javaClass.simpleName}: ${err.message}")
         }.getOrElse { trimmed }
     }
 
@@ -70,6 +80,8 @@ internal object AndroidKeystoreCipher {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, iv))
             String(cipher.doFinal(ct), Charsets.UTF_8)
+        }.onFailure { err ->
+            Log.e(TAG, "Keystore decryption failed (key rotated or corrupted): ${err.javaClass.simpleName}: ${err.message}")
         }.getOrElse { "" }
     }
 }

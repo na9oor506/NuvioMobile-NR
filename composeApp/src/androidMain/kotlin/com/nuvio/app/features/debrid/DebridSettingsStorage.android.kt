@@ -52,6 +52,16 @@ actual object DebridSettingsStorage {
 
     fun initialize(context: Context) {
         preferences = context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
+        migratePlaintextApiKeys()
+    }
+
+    private fun migratePlaintextApiKeys() {
+        DebridProviders.all().forEach { provider ->
+            val raw = loadString(providerApiKeyKey(provider.id))
+            if (com.nuvio.app.core.security.AndroidKeystoreCipher.needsMigration(raw)) {
+                saveProviderApiKey(provider.id, raw!!)
+            }
+        }
     }
 
     actual fun loadEnabled(): Boolean? = loadBoolean(enabledKey)

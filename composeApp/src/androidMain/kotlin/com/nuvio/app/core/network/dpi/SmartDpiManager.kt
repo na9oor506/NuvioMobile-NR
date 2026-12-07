@@ -1,4 +1,4 @@
-﻿package com.nuvio.app.core.network.dpi
+package com.nuvio.app.core.network.dpi
 
 import android.content.Context
 import android.util.Log
@@ -297,6 +297,12 @@ object SmartDpiManager {
         proxyThread = null
         activeStrategy = null
         activePort = 0
+        val staleClients = activeClients.values.toList()
+        activeClients.clear()
+        staleClients.forEach { client ->
+            runCatching { client.connectionPool.evictAll() }
+            runCatching { client.dispatcher.executorService.shutdown() }
+        }
     }
 
     private fun isPortOpen(port: Int): Boolean {

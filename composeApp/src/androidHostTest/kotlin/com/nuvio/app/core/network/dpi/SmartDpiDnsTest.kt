@@ -39,5 +39,8 @@ class SmartDpiDnsTest {
     @Test
     fun `normalizeHost strips trailing dots, whitespace, port, and lowercases`() {
         assertEquals("example.com", SmartDpiDns.normalizeHost("  Example.COM.:443 "))
+        assertEquals("::1", SmartDpiDns.normalizeHost("::1"))
+        assertEquals("::1", SmartDpiDns.normalizeHost("[::1]:8080"))
+        assertEquals("2001:db8::1", SmartDpiDns.normalizeHost("2001:DB8::1"))
     }
 }

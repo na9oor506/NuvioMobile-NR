@@ -1,4 +1,4 @@
-﻿package com.nuvio.app.core.network.dpi
+package com.nuvio.app.core.network.dpi
 
 import android.util.Base64
 import android.util.Log
@@ -260,8 +260,15 @@ class SmartDpiDns(
 
     companion object {
         private const val TAG = "SmartDpiDns"
-        fun normalizeHost(host: String): String =
-            host.trim().substringBefore(':').trimEnd('.').lowercase()
+        fun normalizeHost(host: String): String {
+            val trimmed = host.trim()
+            val stripped = when {
+                trimmed.startsWith("[") -> trimmed.substringAfter("[").substringBefore("]")
+                trimmed.count { it == ':' } == 1 -> trimmed.substringBefore(':')
+                else -> trimmed
+            }
+            return stripped.trimEnd('.').lowercase()
+        }
     }
 }
 

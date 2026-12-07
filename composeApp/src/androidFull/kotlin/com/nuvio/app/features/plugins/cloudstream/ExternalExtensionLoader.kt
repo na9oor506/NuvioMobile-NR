@@ -192,7 +192,19 @@ object ExternalExtensionLoader {
         .connectTimeout(60, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .followRedirects(true)
+        .followSslRedirects(false)
         .build()
+
+    private val pendingHashMismatches = ConcurrentHashMap<String, String>()
+
+    fun pendingHashChangeFor(scraperId: String): String? = pendingHashMismatches[scraperId]
+
+    fun acceptPendingHashChange(scraperId: String) {
+        val nextHash = pendingHashMismatches.remove(scraperId) ?: return
+        val appCtx = com.nuvio.app.features.plugins.PluginStorage.appContext ?: return
+        appCtx.getSharedPreferences("nuvio_cs3_pins", Context.MODE_PRIVATE)
+            .edit().putString(scraperId, nextHash).apply()
+    }
 
     /** Every MainAPI an extension registered, by scraper ID. An empty list means it registered none. */
     private val apiCache = ConcurrentHashMap<String, List<MainAPI>>()
@@ -243,6 +255,10 @@ object ExternalExtensionLoader {
                 .build()
 
             httpClient.newCall(request).execute().use { response ->
+                if (!response.request.url.isHttps) {
+                    Log.e(TAG, "Refusing downgraded non-HTTPS redirect for $scraperId: ${response.request.url}")
+                    return@withContext null
+                }
                 if (!response.isSuccessful) {
                     Log.e(TAG, "Failed to download extension $scraperId: HTTP ${response.code}")
                     return@withContext null
@@ -267,8 +283,11 @@ object ExternalExtensionLoader {
                 val pins = appCtx?.getSharedPreferences("nuvio_cs3_pins", Context.MODE_PRIVATE)
                 val prevPin = pins?.getString(scraperId, null)
                 if (prevPin != null && prevPin != sha256) {
-                    Log.w(TAG, "Pinned SHA-256 changed on update for $scraperId: $prevPin -> $sha256")
+                    Log.e(TAG, "Refusing .cs3 update for $scraperId: pinned SHA-256 mismatch ($prevPin -> $sha256)")
+                    pendingHashMismatches[scraperId] = sha256
+                    return@withContext null
                 }
+                pendingHashMismatches.remove(scraperId)
                 pins?.edit()?.putString(scraperId, sha256)?.apply()
                 replaceFileKeepingOldOnFailure(
                     targetFile,

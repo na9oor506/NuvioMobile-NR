@@ -15,7 +15,18 @@ actual object SmartSubtitleSettingsStore {
 
     fun init(context: Context) {
         appContext = context.applicationContext
-        _config.value = readFromPrefs()
+        val loaded = readFromPrefs()
+        _config.value = loaded
+        migratePlaintextIfNeeded(loaded)
+    }
+
+    private fun migratePlaintextIfNeeded(cfg: SmartSubtitleUiConfig) {
+        val prefs = appContext?.getSharedPreferences("nuvio_smart_subtitles", Context.MODE_PRIVATE) ?: return
+        val needs = listOf("subdl_key", "subsource_key", "opensubtitles_key", "opensubtitles_user", "opensubtitles_pass", "deepseek_key")
+            .any { AndroidKeystoreCipher.needsMigration(prefs.getString(it, "")) }
+        if (needs) {
+            writeToPrefs(cfg)
+        }
     }
 
     actual fun update(transform: (SmartSubtitleUiConfig) -> SmartSubtitleUiConfig) {
