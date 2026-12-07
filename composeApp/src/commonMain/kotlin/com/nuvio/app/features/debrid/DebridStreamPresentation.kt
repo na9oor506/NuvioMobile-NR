@@ -22,10 +22,15 @@ object DebridStreamPresentation {
             val mergedDebridStreams = mergeDualProviderStreams(debridStreams)
             val shouldFormatStreams = settings.hasCustomStreamFormatting ||
                 mergedDebridStreams.any { stream -> stream.badges.isNotEmpty() }
+            val userHasCustomTemplate = settings.streamNameTemplate.isNotBlank() ||
+                settings.streamDescriptionTemplate.isNotBlank()
             val presentedDebridStreams = applyPreferencesWithFacts(mergedDebridStreams, settings)
                 .map { (stream, facts) ->
-                    val formatThisStream = settings.hasCustomStreamFormatting ||
-                        (shouldFormatStreams && stream.addonId != BuiltInTorrentEngine.ADDON_ID)
+                    val formatThisStream = if (stream.addonId == BuiltInTorrentEngine.ADDON_ID) {
+                        userHasCustomTemplate
+                    } else {
+                        shouldFormatStreams
+                    }
                     if (formatThisStream) {
                         formatter.format(stream, settings, facts)
                     } else {
