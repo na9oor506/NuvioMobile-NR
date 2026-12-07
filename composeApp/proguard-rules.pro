@@ -49,6 +49,8 @@
 -dontwarn org.jsoup.**
 -keep class com.fasterxml.jackson.** { *; }
 -dontwarn com.fasterxml.jackson.**
+-keep class com.google.gson.** { *; }
+-dontwarn com.google.gson.**
 -keep class kotlin.** { *; }
 -dontwarn kotlin.**
 -keep class kotlinx.** { *; }
