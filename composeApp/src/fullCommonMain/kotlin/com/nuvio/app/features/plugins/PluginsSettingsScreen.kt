@@ -70,6 +70,7 @@ import nuvio.composeapp.generated.resources.plugins_enable_globally_title
 import nuvio.composeapp.generated.resources.plugins_error_enter_repo_url
 import nuvio.composeapp.generated.resources.plugins_group_by_repo_desc
 import nuvio.composeapp.generated.resources.plugins_group_by_repo_title
+import nuvio.composeapp.generated.resources.plugins_hash_mismatch_failed
 import nuvio.composeapp.generated.resources.plugins_health_check_button
 import nuvio.composeapp.generated.resources.plugins_health_check_running
 import nuvio.composeapp.generated.resources.plugins_scraper_timeout_desc

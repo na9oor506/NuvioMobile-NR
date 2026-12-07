@@ -497,6 +497,19 @@ object SmartDpiManager {
         else base.newBuilder().cookieJar(cookieJar).build()
     }
 
+    private val IDEMPOTENT_METHODS = setOf("GET", "HEAD", "PUT", "DELETE", "OPTIONS", "TRACE")
+
+    internal fun canRetryBypassRequest(method: String, isOneShotBody: Boolean): Boolean {
+        if (isOneShotBody) return false
+        return method.uppercase() in IDEMPOTENT_METHODS
+    }
+
+    private fun canRetryRequest(request: Request): Boolean =
+        canRetryBypassRequest(
+            method = request.method,
+            isOneShotBody = request.body?.isOneShot() == true,
+        )
+
     private fun executeViaBypass(
         request: Request,
         strategy: String,
@@ -507,7 +520,7 @@ object SmartDpiManager {
         val currentActivePort = proxyRwLock.read {
             if (proxyThread?.isAlive == true && activePort > 0 && isPortOpen(activePort)) activePort else 0
         }
-        if (currentActivePort > 0 && activeStrategy != strategy) {
+        if (currentActivePort > 0 && activeStrategy != strategy && canRetryRequest(request)) {
             try {
                 return proxyRwLock.read {
                     bypassClientFor(currentActivePort, 15L, cookieJar).newCall(request).execute()
@@ -537,7 +550,7 @@ object SmartDpiManager {
             return@Interceptor try {
                 executeViaBypass(request, knownStrategy, cookieJar)
             } catch (e: IOException) {
-                if (isDpiFailure(e)) {
+                if (isDpiFailure(e) && canRetryRequest(request)) {
                     Log.w(TAG, "Saved strategy failed for $host, re-probing...")
                     clearDpiStrategy(host)
                     val newStrategy = learnStrategyForHost(host, request.url.port)
@@ -554,7 +567,7 @@ object SmartDpiManager {
         } catch (e: IOException) {
             val dpi = isDpiFailure(e)
             Log.d(TAG, "Direct request failed for $host (dpi=$dpi): ${e.javaClass.simpleName}: ${e.message}")
-            if (!dpi) throw e
+            if (!dpi || !canRetryRequest(request)) throw e
             val learnedStrategy = learnStrategyForHost(host, request.url.port) ?: throw e
             executeViaBypass(request, learnedStrategy, cookieJar)
         }

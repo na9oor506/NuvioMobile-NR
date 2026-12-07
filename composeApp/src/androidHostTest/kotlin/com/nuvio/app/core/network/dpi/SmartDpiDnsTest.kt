@@ -43,4 +43,16 @@ class SmartDpiDnsTest {
         assertEquals("::1", SmartDpiDns.normalizeHost("[::1]:8080"))
         assertEquals("2001:db8::1", SmartDpiDns.normalizeHost("2001:DB8::1"))
     }
+
+    @Test
+    fun `canRetryBypassRequest rejects non-idempotent methods and one-shot bodies`() {
+        assertTrue(SmartDpiManager.canRetryBypassRequest("GET", isOneShotBody = false))
+        assertTrue(SmartDpiManager.canRetryBypassRequest("HEAD", isOneShotBody = false))
+        assertTrue(SmartDpiManager.canRetryBypassRequest("PUT", isOneShotBody = false))
+        assertTrue(SmartDpiManager.canRetryBypassRequest("DELETE", isOneShotBody = false))
+        assertFalse(SmartDpiManager.canRetryBypassRequest("POST", isOneShotBody = false))
+        assertFalse(SmartDpiManager.canRetryBypassRequest("PATCH", isOneShotBody = false))
+        assertFalse(SmartDpiManager.canRetryBypassRequest("GET", isOneShotBody = true))
+        assertFalse(SmartDpiManager.canRetryBypassRequest("PUT", isOneShotBody = true))
+    }
 }
