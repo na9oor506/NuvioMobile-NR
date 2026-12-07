@@ -6,6 +6,7 @@ import com.nuvio.app.features.plugins.cloudstream.ExternalRepoParser
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.StateFlow
 
 internal actual suspend fun tryFetchExternalRepository(
     manifestUrl: String,
@@ -78,6 +79,9 @@ internal actual fun preloadExternalDexExtractors(scrapers: List<PluginScraper>) 
         ExternalExtensionLoader.ensureExtractorsLoaded(dexIds)
     }
 }
+
+internal actual fun observePendingExternalExtensionHashes(): StateFlow<Map<String, String>> =
+    ExternalExtensionLoader.pendingHashMismatchesFlow
 
 internal actual fun pendingExternalExtensionHashFor(scraperId: String): String? =
     ExternalExtensionLoader.pendingHashChangeFor(scraperId)

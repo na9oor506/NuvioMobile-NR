@@ -1,5 +1,7 @@
 package com.nuvio.app.features.plugins
 
+import kotlinx.coroutines.flow.StateFlow
+
 internal expect suspend fun tryFetchExternalRepository(
     manifestUrl: String,
     previousScrapers: Map<String, PluginScraper>,
@@ -23,6 +25,8 @@ internal expect suspend fun testExternalDexScraper(
 ): List<PluginRuntimeResult>
 
 internal expect fun preloadExternalDexExtractors(scrapers: List<PluginScraper>)
+
+internal expect fun observePendingExternalExtensionHashes(): StateFlow<Map<String, String>>
 
 internal expect fun pendingExternalExtensionHashFor(scraperId: String): String?
 

@@ -1,5 +1,10 @@
 package com.nuvio.app.features.plugins
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+private val emptyPendingHashes: StateFlow<Map<String, String>> = MutableStateFlow(emptyMap())
+
 internal actual suspend fun tryFetchExternalRepository(
     manifestUrl: String,
     previousScrapers: Map<String, PluginScraper>,
@@ -23,6 +28,8 @@ internal actual suspend fun testExternalDexScraper(
 ): List<PluginRuntimeResult> = emptyList()
 
 internal actual fun preloadExternalDexExtractors(scrapers: List<PluginScraper>) = Unit
+
+internal actual fun observePendingExternalExtensionHashes(): StateFlow<Map<String, String>> = emptyPendingHashes
 
 internal actual fun pendingExternalExtensionHashFor(scraperId: String): String? = null
 

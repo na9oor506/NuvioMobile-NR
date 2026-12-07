@@ -101,6 +101,7 @@ fun PluginsSettingsPageContent(
     }
 
     val uiState by PluginRepository.uiState.collectAsStateWithLifecycle()
+    val pendingHashes by observePendingExternalExtensionHashes().collectAsStateWithLifecycle()
     val coroutineScope = rememberCoroutineScope()
 
     var repositoryUrl by rememberSaveable { mutableStateOf("") }
@@ -524,9 +525,9 @@ fun PluginsSettingsPageContent(
 
                     val lastOutcome = uiState.lastOutcomes[scraper.id]
                     val diagnostics = uiState.testDiagnostics[scraper.id].orEmpty()
-                    var pendingHash by remember(scraper.id, uiState.repositories) {
-                        mutableStateOf(pendingExternalExtensionHashFor(scraper.id))
-                    }
+                    val pendingHash = pendingHashes[scraper.id]
+                    var isAcceptingHash by remember(scraper.id) { mutableStateOf(false) }
+                    var hashAcceptFailed by remember(scraper.id) { mutableStateOf(false) }
                     if (pendingHash != null) {
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
@@ -537,12 +538,24 @@ fun PluginsSettingsPageContent(
                         Spacer(modifier = Modifier.height(4.dp))
                         NuvioPrimaryButton(
                             text = stringResource(Res.string.plugins_hash_mismatch_accept),
+                            enabled = !isAcceptingHash,
                             onClick = {
+                                isAcceptingHash = true
+                                hashAcceptFailed = false
                                 coroutineScope.launch {
-                                    acceptPendingExternalExtensionHash(scraper)
-                                    pendingHash = pendingExternalExtensionHashFor(scraper.id)
+                                    val updated = acceptPendingExternalExtensionHash(scraper)
+                                    hashAcceptFailed = !updated
+                                    isAcceptingHash = false
                                 }
                             },
+                        )
+                    }
+                    if (hashAcceptFailed) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = stringResource(Res.string.plugins_hash_mismatch_failed),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
                         )
                     }
                     if (lastOutcome != null) {

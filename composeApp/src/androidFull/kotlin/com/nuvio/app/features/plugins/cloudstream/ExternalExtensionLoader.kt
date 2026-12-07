@@ -12,9 +12,15 @@ import com.lagradost.cloudstream3.plugins.CloudstreamPlugin
 import com.lagradost.cloudstream3.utils.ExtractorApi
 import com.lagradost.cloudstream3.utils.extractorApis
 import com.nuvio.app.core.build.AppVersionConfig
+import com.nuvio.app.features.plugins.ExternalExtensionPinDecision
 import com.nuvio.app.features.plugins.TestDiagnostics
+import com.nuvio.app.features.plugins.evaluateExternalExtensionPin
 import dalvik.system.DexClassLoader
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import com.nuvio.app.core.network.dpi.SmartDpiManager
 import okhttp3.OkHttpClient
@@ -195,12 +201,14 @@ object ExternalExtensionLoader {
         .followSslRedirects(false)
         .build()
 
-    private val pendingHashMismatches = ConcurrentHashMap<String, String>()
+    private val _pendingHashMismatches = MutableStateFlow<Map<String, String>>(emptyMap())
+    val pendingHashMismatchesFlow: StateFlow<Map<String, String>> = _pendingHashMismatches.asStateFlow()
 
-    fun pendingHashChangeFor(scraperId: String): String? = pendingHashMismatches[scraperId]
+    fun pendingHashChangeFor(scraperId: String): String? = _pendingHashMismatches.value[scraperId]
 
     fun acceptPendingHashChange(scraperId: String) {
-        val nextHash = pendingHashMismatches.remove(scraperId) ?: return
+        val nextHash = _pendingHashMismatches.value[scraperId] ?: return
+        _pendingHashMismatches.update { it - scraperId }
         val appCtx = com.nuvio.app.features.plugins.PluginStorage.appContext ?: return
         appCtx.getSharedPreferences("nuvio_cs3_pins", Context.MODE_PRIVATE)
             .edit().putString("${scraperId}:sha256", nextHash).apply()
@@ -289,16 +297,19 @@ object ExternalExtensionLoader {
                 val verKey = "${scraperId}:version"
                 val prevPin = pins?.getString(shaKey, null) ?: pins?.getString(scraperId, null)
                 val prevVer = pins?.getInt(verKey, -1)?.takeIf { it >= 0 }
-                val isVersionBump = expectedVersion != null && prevVer != null && expectedVersion > prevVer
-                if (prevPin != null && prevPin != sha256 && !isVersionBump) {
-                    Log.e(TAG, "Refusing .cs3 update for $scraperId without version bump: pinned SHA-256 mismatch ($prevPin -> $sha256)")
-                    pendingHashMismatches[scraperId] = sha256
-                    return@withContext null
+                when (evaluateExternalExtensionPin(prevPin, prevVer, sha256, expectedVersion)) {
+                    ExternalExtensionPinDecision.REJECT_HASH_MISMATCH -> {
+                        Log.e(TAG, "Refusing .cs3 update for $scraperId without version bump: pinned SHA-256 mismatch ($prevPin -> $sha256)")
+                        _pendingHashMismatches.update { it + (scraperId to sha256) }
+                        return@withContext null
+                    }
+                    ExternalExtensionPinDecision.ALLOW_VERSION_BUMP -> {
+                        Log.i(TAG, "Accepted .cs3 update for $scraperId on version bump (v$prevVer -> v$expectedVersion)")
+                    }
+                    ExternalExtensionPinDecision.ALLOW_FIRST_INSTALL,
+                    ExternalExtensionPinDecision.ALLOW_MATCH -> Unit
                 }
-                if (prevPin != null && prevPin != sha256 && isVersionBump) {
-                    Log.i(TAG, "Accepted .cs3 update for $scraperId on version bump (v$prevVer -> v$expectedVersion)")
-                }
-                pendingHashMismatches.remove(scraperId)
+                _pendingHashMismatches.update { it - scraperId }
                 pins?.edit()?.apply {
                     putString(shaKey, sha256)
                     if (expectedVersion != null) putInt(verKey, expectedVersion)
