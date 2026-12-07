@@ -2,6 +2,7 @@ package com.nuvio.app.features.debrid
 
 import com.nuvio.app.features.streams.AddonStreamGroup
 import com.nuvio.app.features.streams.StreamDebridCacheState
+import com.nuvio.app.features.streams.StreamDebridCacheStatus
 import com.nuvio.app.features.streams.StreamItem
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
@@ -18,9 +19,10 @@ object DebridStreamPresentation {
             val debridStreams = visibleStreams.filter { stream -> stream.isManagedDebridStream }
             if (debridStreams.isEmpty()) return@map group.copy(streams = visibleStreams)
 
+            val mergedDebridStreams = mergeDualProviderStreams(debridStreams)
             val shouldFormatStreams = settings.hasCustomStreamFormatting ||
-                debridStreams.any { stream -> stream.badges.isNotEmpty() }
-            val presentedDebridStreams = applyPreferencesWithFacts(debridStreams, settings)
+                mergedDebridStreams.any { stream -> stream.badges.isNotEmpty() }
+            val presentedDebridStreams = applyPreferencesWithFacts(mergedDebridStreams, settings)
                 .map { (stream, facts) ->
                     if (shouldFormatStreams) {
                         formatter.format(stream, settings, facts)
@@ -63,7 +65,8 @@ object DebridStreamPresentation {
             return isAddonDebridCandidate && (isDirectDebridStream || (
                 isTorrentStream &&
                     status != null &&
-                    DebridProviders.byId(status.providerId)?.supports(DebridProviderCapability.LocalTorrentCacheCheck) == true &&
+                    (status.providerId == DebridProviders.DUAL_PROVIDER_ID ||
+                        DebridProviders.byId(status.providerId)?.supports(DebridProviderCapability.LocalTorrentCacheCheck) == true) &&
                     status.state != StreamDebridCacheState.CHECKING
             ))
         }
@@ -75,8 +78,61 @@ object DebridStreamPresentation {
 
     private fun StreamItem.isInactiveResolverStream(settings: DebridSettings): Boolean {
         val streamProviderId = DebridProviders.byId(clientResolve?.service)?.id ?: return false
-        val activeProviderId = settings.activeResolverProviderId ?: return false
-        return isDirectDebridStream && streamProviderId != activeProviderId
+        val configuredIds = settings.resolverServices.map { it.provider.id }.toSet()
+        if (configuredIds.isEmpty()) return false
+        return isDirectDebridStream && streamProviderId !in configuredIds
+    }
+
+    private fun mergeDualProviderStreams(streams: List<StreamItem>): List<StreamItem> {
+        if (streams.size < 2) return streams
+        val grouped = LinkedHashMap<Pair<String, Int?>, MutableList<StreamItem>>(streams.size)
+        val unkeyed = ArrayList<StreamItem>()
+        for (stream in streams) {
+            if (!stream.dualProviderOptions.isNullOrEmpty()) {
+                unkeyed += stream
+                continue
+            }
+            val hash = stream.infoHash?.lowercase()?.takeIf { it.isNotBlank() }
+                ?: stream.clientResolve?.infoHash?.lowercase()?.takeIf { it.isNotBlank() }
+            if (hash == null) {
+                unkeyed += stream
+                continue
+            }
+            val fileIdx = stream.fileIdx ?: stream.clientResolve?.fileIdx
+            grouped.getOrPut(hash to fileIdx) { ArrayList(2) }.add(stream)
+        }
+        val result = ArrayList<StreamItem>(grouped.size + unkeyed.size)
+        for ((_, group) in grouped) {
+            val distinctProviders = group.distinctBy {
+                it.debridCacheStatus?.providerId ?: it.clientResolve?.service ?: it.addonName
+            }
+            if (distinctProviders.size > 1) {
+                val ordered = distinctProviders.sortedBy { s ->
+                    when (s.debridCacheStatus?.providerId ?: s.clientResolve?.service) {
+                        DebridProviders.TORBOX_ID -> 0
+                        DebridProviders.REAL_DEBRID_ID -> 1
+                        else -> 2
+                    }
+                }
+                val primary = ordered.first()
+                result += primary.copy(
+                    debridCacheStatus = StreamDebridCacheStatus(
+                        providerId = DebridProviders.DUAL_PROVIDER_ID,
+                        providerName = ordered.joinToString(" + ") {
+                            DebridProviders.displayName(it.debridCacheStatus?.providerId ?: it.clientResolve?.service)
+                        },
+                        state = StreamDebridCacheState.CACHED,
+                        cachedName = primary.debridCacheStatus?.cachedName,
+                        cachedSize = primary.debridCacheStatus?.cachedSize,
+                    ),
+                    dualProviderOptions = ordered,
+                )
+            } else {
+                result += group.first()
+            }
+        }
+        result += unkeyed
+        return result
     }
 
     private fun applyLimits(

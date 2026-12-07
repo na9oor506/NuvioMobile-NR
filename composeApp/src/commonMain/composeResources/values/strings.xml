@@ -2690,4 +2690,7 @@
     <string name="smart_dpi_section_title">SmartDPI + DoH</string>
     <string name="smart_dpi_clear_title">Clear learned DPI hosts</string>
     <string name="smart_dpi_clear_desc">%1$d bypassed domains cached</string>
+    <string name="stream_dual_picker_title">Choose provider</string>
+    <string name="stream_dual_play_via">Play via %1$s</string>
+    <string name="stream_last_played">Last played</string>
 </resources>

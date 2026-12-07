@@ -30,6 +30,7 @@ object DebridProviders {
     const val TORBOX_ID = "torbox"
     const val PREMIUMIZE_ID = "premiumize"
     const val REAL_DEBRID_ID = "realdebrid"
+    const val DUAL_PROVIDER_ID = "dual"
 
     val Torbox = DebridProvider(
         id = TORBOX_ID,
@@ -90,7 +91,8 @@ object DebridProviders {
         "debrid:${byId(id)?.id ?: id?.trim().orEmpty().ifBlank { "unknown" }}"
 
     fun displayName(id: String?): String =
-        byId(id)?.displayName ?: id.toFallbackDisplayName()
+        if (id == DUAL_PROVIDER_ID) "TB+RD"
+        else byId(id)?.displayName ?: id.toFallbackDisplayName()
 
     fun shortName(id: String?): String =
         byId(id)?.shortName ?: id?.trim()?.takeIf { it.isNotBlank() }?.uppercase().orEmpty()

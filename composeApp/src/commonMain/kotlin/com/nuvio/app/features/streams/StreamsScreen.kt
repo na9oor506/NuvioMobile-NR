@@ -178,6 +178,7 @@ fun StreamsScreen(
     val streamLinkCopiedText = stringResource(Res.string.streams_link_copied)
     val noDirectStreamLinkText = stringResource(Res.string.streams_no_direct_link)
     var streamActionsTarget by remember(videoId) { mutableStateOf<StreamItem?>(null) }
+    var pendingDualProviderStream by remember(videoId) { mutableStateOf<Pair<StreamItem, Pair<Long?, Float?>>?>(null) }
     val downloadScope = rememberCoroutineScope()
     var preferredFilterApplied by remember(videoId) { mutableStateOf(false) }
     val episodeProgress = watchProgressUiState.progressForVideo(
@@ -270,7 +271,11 @@ fun StreamsScreen(
                 resumePositionMs = effectiveResumePositionMs,
                 resumeProgressFraction = effectiveResumeProgressFraction,
                 onStreamSelected = { stream, positionMs, progressFraction ->
-                    onStreamSelected(stream, positionMs, progressFraction)
+                    if (!stream.dualProviderOptions.isNullOrEmpty() && stream.dualProviderOptions.size > 1) {
+                        pendingDualProviderStream = stream to (positionMs to progressFraction)
+                    } else {
+                        onStreamSelected(stream, positionMs, progressFraction)
+                    }
                 },
                 onStreamLongPress = { stream -> streamActionsTarget = stream },
                 onRefresh = reloadStreams,
@@ -292,10 +297,15 @@ fun StreamsScreen(
                 resumePositionMs = effectiveResumePositionMs,
                 resumeProgressFraction = effectiveResumeProgressFraction,
                 onStreamSelected = { stream, positionMs, progressFraction ->
-                    onStreamSelected(stream, positionMs, progressFraction)
+                    if (!stream.dualProviderOptions.isNullOrEmpty() && stream.dualProviderOptions.size > 1) {
+                        pendingDualProviderStream = stream to (positionMs to progressFraction)
+                    } else {
+                        onStreamSelected(stream, positionMs, progressFraction)
+                    }
                 },
                 onStreamLongPress = { stream -> streamActionsTarget = stream },
                 onRefresh = reloadStreams,
+                episodeProgress = episodeProgress,
                 pluginSearchSummary = pluginSearchSummary,
                 onShowPluginBreakdown = { showPluginBreakdown = true },
             )
@@ -318,6 +328,36 @@ fun StreamsScreen(
             )
         }
 
+
+        val dualPending = pendingDualProviderStream
+        if (dualPending != null && !dualPending.first.dualProviderOptions.isNullOrEmpty()) {
+            val (dualStream, resumeCoords) = dualPending
+            val options = dualStream.dualProviderOptions.orEmpty()
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { pendingDualProviderStream = null },
+                title = { Text(text = stringResource(Res.string.stream_dual_picker_title)) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        options.forEach { option ->
+                            val providerId = option.debridCacheStatus?.providerId ?: option.clientResolve?.service
+                            val providerName = com.nuvio.app.features.debrid.DebridProviders.displayName(providerId)
+                            com.nuvio.app.core.ui.NuvioPrimaryButton(
+                                text = stringResource(Res.string.stream_dual_play_via, providerName),
+                                onClick = {
+                                    pendingDualProviderStream = null
+                                    onStreamSelected(option, resumeCoords.first, resumeCoords.second)
+                                },
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = { pendingDualProviderStream = null }) {
+                        Text(text = stringResource(Res.string.action_close))
+                    }
+                },
+            )
+        }
 
         if (showPluginBreakdown && pluginSearchSummary != null) {
             PluginSearchBreakdownDialog(
@@ -460,6 +500,7 @@ private fun MobileStreamsLayout(
     onStreamSelected: (stream: StreamItem, resumePositionMs: Long?, resumeProgressFraction: Float?) -> Unit,
     onStreamLongPress: (StreamItem) -> Unit,
     onRefresh: () -> Unit,
+    episodeProgress: com.nuvio.app.features.watchprogress.WatchProgressEntry? = null,
     pluginSearchSummary: PluginSearchSummary? = null,
     onShowPluginBreakdown: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -517,6 +558,7 @@ private fun MobileStreamsLayout(
                     uiState = uiState,
                     debridEnabled = debridEnabled,
                     appendInstantServiceToDefaultName = appendInstantServiceToDefaultName,
+                    episodeProgress = episodeProgress,
                     onStreamSelected = onStreamSelected,
                     onStreamLongPress = onStreamLongPress,
                     resumePositionMs = resumePositionMs,
@@ -734,6 +776,7 @@ internal fun StreamList(
     uiState: StreamsUiState,
     debridEnabled: Boolean,
     appendInstantServiceToDefaultName: Boolean,
+    episodeProgress: com.nuvio.app.features.watchprogress.WatchProgressEntry? = null,
     onStreamSelected: (stream: StreamItem, resumePositionMs: Long?, resumeProgressFraction: Float?) -> Unit,
     onStreamLongPress: (StreamItem) -> Unit,
     resumePositionMs: Long?,
@@ -746,6 +789,7 @@ internal fun StreamList(
     val anyLoading = filteredGroups.any { it.isLoading }
     val torrentNotSupportedText = stringResource(Res.string.streams_torrent_not_supported)
     val fetchingText = stringResource(Res.string.streams_fetching)
+    val lastPlayedLabel = stringResource(Res.string.stream_last_played)
     val findingStreamsText = stringResource(Res.string.streams_finding_streams)
     val checkingMoreAddonsText = stringResource(Res.string.streams_checking_more_addons)
     val formatStreamSize = rememberStreamSizeLabelFormat()
@@ -823,6 +867,8 @@ internal fun StreamList(
                         badgePlacement = streamBadgeSettings.badgePlacement,
                         torrentNotSupportedText = torrentNotSupportedText,
                         fetchingText = fetchingText,
+                        episodeProgress = episodeProgress,
+                        lastPlayedLabel = lastPlayedLabel,
                         onStreamSelected = onStreamSelected,
                         onStreamLongPress = onStreamLongPress,
                         resumePositionMs = resumePositionMs,
@@ -854,6 +900,8 @@ private fun LazyListScope.streamSection(
     badgePlacement: StreamBadgePlacement,
     torrentNotSupportedText: String,
     fetchingText: String,
+    episodeProgress: com.nuvio.app.features.watchprogress.WatchProgressEntry? = null,
+    lastPlayedLabel: String? = null,
     onStreamSelected: (stream: StreamItem, resumePositionMs: Long?, resumeProgressFraction: Float?) -> Unit,
     onStreamLongPress: (StreamItem) -> Unit,
     resumePositionMs: Long?,
@@ -901,9 +949,12 @@ private fun LazyListScope.streamSection(
                 stream.needsLocalDebridResolve &&
                     !AppFeaturePolicy.p2pEnabled &&
                     !(debridEnabled && stream.isAddonDebridCandidate)
+            val isLastPlayed = matchesWatchProgress(stream, episodeProgress)
             StreamCard(
                 stream = stream,
                 enabled = isSelectable || isUnsupportedTorrentStream,
+                isCurrent = isLastPlayed,
+                currentLabel = if (isLastPlayed) lastPlayedLabel else null,
                 appendInstantServiceToDefaultName = appendInstantServiceToDefaultName,
                 showFileSizeBadges = showFileSizeBadges,
                 showAddonLogo = showAddonLogo,
@@ -1228,4 +1279,39 @@ private fun FooterLoadingBlock(
             color = MaterialTheme.colorScheme.primary,
         )
     }
+}
+
+private fun matchesWatchProgress(
+    stream: StreamItem,
+    progress: WatchProgressEntry?,
+): Boolean {
+    if (progress == null) return false
+    if (matchesSingleStreamProgress(stream, progress)) return true
+    return stream.dualProviderOptions.orEmpty().any { option ->
+        matchesSingleStreamProgress(option, progress)
+    }
+}
+
+private fun matchesSingleStreamProgress(
+    stream: StreamItem,
+    progress: WatchProgressEntry,
+): Boolean {
+    val savedUrl = progress.lastSourceUrl?.trim().orEmpty()
+    val streamUrl = stream.playableDirectUrl?.trim().orEmpty()
+    if (savedUrl.isNotEmpty() && streamUrl.isNotEmpty() && savedUrl == streamUrl) {
+        return true
+    }
+    val savedTitle = progress.lastStreamTitle?.trim().orEmpty()
+    if (savedTitle.isEmpty()) return false
+    val titleMatches = stream.streamLabel.trim() == savedTitle || stream.title?.trim() == savedTitle
+    if (!titleMatches) return false
+    val savedSubtitle = progress.lastStreamSubtitle?.trim().orEmpty()
+    if (savedSubtitle.isNotEmpty() && stream.streamSubtitle?.trim() == savedSubtitle) {
+        return true
+    }
+    val savedAddon = progress.providerAddonId?.trim().orEmpty()
+    if (savedAddon.isNotEmpty() && stream.addonId.trim() == savedAddon) {
+        return true
+    }
+    return savedSubtitle.isEmpty() && savedAddon.isEmpty()
 }

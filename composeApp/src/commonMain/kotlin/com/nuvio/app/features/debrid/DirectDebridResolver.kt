@@ -213,16 +213,42 @@ private class LocalDebridAddonStreamResolver(
     private val premiumizeFileSelector: PremiumizeDirectDownloadFileSelector = PremiumizeDirectDownloadFileSelector(),
 ) {
     suspend fun resolve(stream: StreamItem, season: Int?, episode: Int?): DirectDebridResolveResult {
-        val account = localTorrentResolveCredential() ?: return DirectDebridResolveResult.MissingApiKey
-        val apiKey = account.apiKey.trim()
+        val settings = DebridSettingsRepository.snapshot()
+        val configured = settings.resolverServices.filter {
+            it.provider.supports(DebridProviderCapability.LocalTorrentResolve) && it.apiKey.isNotBlank()
+        }
+        if (configured.isEmpty()) return DirectDebridResolveResult.MissingApiKey
 
+        val preferredId = stream.clientResolve?.service?.takeIf { it.isNotBlank() }
+            ?: settings.activeResolverProviderId
+        val orderedAccounts = configured.sortedBy { if (it.provider.id == preferredId) 0 else 1 }
+
+        var lastResult: DirectDebridResolveResult = DirectDebridResolveResult.Error
+        for (account in orderedAccounts) {
+            val res = resolveWithAccount(account, stream, season, episode)
+            if (res is DirectDebridResolveResult.Success) return res
+            lastResult = res
+        }
+        return lastResult
+    }
+
+    private suspend fun resolveWithAccount(
+        account: DebridServiceCredential,
+        stream: StreamItem,
+        season: Int?,
+        episode: Int?,
+    ): DirectDebridResolveResult {
+        val apiKey = account.apiKey.trim()
         val hash = stream.infoHash?.trim()?.lowercase()
-        if (stream.debridCacheStatus?.state == StreamDebridCacheState.NOT_CACHED) {
+        if (stream.debridCacheStatus?.state == StreamDebridCacheState.NOT_CACHED &&
+            stream.debridCacheStatus.providerId == account.provider.id
+        ) {
             return DirectDebridResolveResult.NotCached
         }
         if (
             !hash.isNullOrBlank() &&
-            stream.debridCacheStatus?.state != StreamDebridCacheState.CACHED &&
+            !(stream.debridCacheStatus?.state == StreamDebridCacheState.CACHED &&
+                stream.debridCacheStatus.providerId == account.provider.id) &&
             account.provider.supports(DebridProviderCapability.LocalTorrentCacheCheck)
         ) {
             when (LocalDebridService.isCached(account, hash)) {

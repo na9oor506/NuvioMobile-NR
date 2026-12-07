@@ -2570,4 +2570,7 @@
     <string name="smart_dpi_section_title">تجاوز الحجب الذكي (SmartDPI + DoH)</string>
     <string name="smart_dpi_clear_title">مسح ذاكرة المواقع المتعلّمة</string>
     <string name="smart_dpi_clear_desc">المواقع المحفوظة حالياً: %1$d</string>
+    <string name="stream_dual_picker_title">اختر مزوّد التشغيل</string>
+    <string name="stream_dual_play_via">تشغيل عبر %1$s</string>
+    <string name="stream_last_played">آخر تشغيل</string>
 </resources>

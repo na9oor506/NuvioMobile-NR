@@ -9,6 +9,7 @@ import com.nuvio.app.features.addons.AddonManifest
 import com.nuvio.app.features.addons.AddonRepository
 import com.nuvio.app.features.addons.ManagedAddon
 import com.nuvio.app.features.addons.supportsResource
+import com.nuvio.app.features.debrid.DebridSettingsRepository
 import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.features.downloads.DownloadsRepository
 import com.nuvio.app.features.plugins.PluginRepository
@@ -37,6 +38,7 @@ internal class PlaybackAvailability(
         hasCompatiblePlaybackSource(addons, plugins, type, videoId) ||
             MetaDetailsRepository.findEmbeddedStreams(videoId).isNotEmpty() ||
             ServerStreams.canServe(type, videoId) ||
+            DebridSettingsRepository.snapshot().hasResolverProvider ||
             // Built-in sources are searched on play, so a title can play even with no addon installed.
             UsenetStreamSource.create(type, videoId, season = null, episode = null) != null
 
@@ -87,6 +89,10 @@ internal fun rememberPlaybackAvailability(): PlaybackAvailability {
     val servers by remember {
         ServerRepository.ensureLoaded()
         ServerRepository.uiState
+    }.collectAsStateWithLifecycle()
+    val debrid by remember {
+        DebridSettingsRepository.ensureLoaded()
+        DebridSettingsRepository.uiState
     }.collectAsStateWithLifecycle()
     val usenet by remember {
         UsenetRepository.ensureLoaded()
