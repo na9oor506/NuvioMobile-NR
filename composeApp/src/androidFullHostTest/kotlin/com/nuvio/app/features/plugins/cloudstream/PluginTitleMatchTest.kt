@@ -33,6 +33,12 @@ class PluginTitleMatchTest {
 
         val boruto = calculateSimilarity("Boruto Naruto The Movie", "Naruto")
         assertTrue(boruto < 0.5, "Expected Boruto spinoff to be rejected (<0.5), got $boruto")
+
+        val rockLee = calculateSimilarity(
+            "انمي Naruto SD: Rock Lee no Seishun Full-Power Ninden الحلقة 51 والاخيرة مترجمة",
+            "Naruto"
+        )
+        assertTrue(rockLee < 0.5, "Expected Naruto SD Rock Lee spinoff to be rejected (<0.5), got $rockLee")
     }
 
     @Test
