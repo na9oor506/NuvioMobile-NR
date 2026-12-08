@@ -109,5 +109,13 @@ jobs:
           PY
 
       - name: Run PluginTitleMatchTest (full distribution)
-        run: ./gradlew --no-daemon -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore :composeApp:testAndroidHostTest --tests "com.nuvio.app.features.plugins.cloudstream.PluginTitleMatchTest" --stacktrace
-          PY
+        run: |
+          set +e
+          ./gradlew --no-daemon -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore :composeApp:testAndroidHostTest --tests "com.nuvio.app.features.plugins.cloudstream.PluginTitleMatchTest" --stacktrace 2>&1 | tee /tmp/plugin_title_match.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          if [ "$rc" -ne 0 ]; then
+            tail_msg=$(tail -n 20 /tmp/plugin_title_match.log | tr '\r\n' '  ' | cut -c1-1200)
+            echo "::error title=PluginTitleMatchTest::$tail_msg"
+            exit "$rc"
+          fi
