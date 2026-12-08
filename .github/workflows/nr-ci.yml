@@ -2,9 +2,10 @@ name: NR Invariants & Checks
 
 on:
   push:
-    branches: [cmp-rewrite, "sync/**"]
+    branches: [cmp-rewrite, "sync/**", "fix/**"]
   pull_request:
     branches: [cmp-rewrite]
+  workflow_dispatch:
 
 permissions:
   contents: read

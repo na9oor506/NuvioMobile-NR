@@ -85,7 +85,7 @@ if [[ ! -f "androidApp/src/main/cpp/byedpi/LICENSE" ]]; then
   fail "Missing androidApp/src/main/cpp/byedpi/LICENSE"
 fi
 
-# 8. Deleted upstream workflows must stay absent
+# 8. Deleted upstream workflows and templates must stay absent
 FORBIDDEN_WORKFLOWS=(
   "discontinue-legacy-main"
   "close-stale-issues"
@@ -93,12 +93,16 @@ FORBIDDEN_WORKFLOWS=(
   "stale-needs-info"
   "triage-needs-info"
   "update-store-source"
+  "pr-template-check"
 )
 for wf in "${FORBIDDEN_WORKFLOWS[@]}"; do
   if [[ -e ".github/workflows/${wf}.yml" || -e ".github/workflows/${wf}.yaml" ]]; then
     fail "Forbidden upstream workflow restored: .github/workflows/${wf}.yml"
   fi
 done
+if [[ -e ".github/PULL_REQUEST_TEMPLATE.md" ]]; then
+  fail "Forbidden upstream template restored: .github/PULL_REQUEST_TEMPLATE.md"
+fi
 
 # 9. No secrets / keystores / local.properties tracked in git
 if git ls-files | grep -Eq '(^|/)local\.properties$|\.(jks|keystore)$'; then
