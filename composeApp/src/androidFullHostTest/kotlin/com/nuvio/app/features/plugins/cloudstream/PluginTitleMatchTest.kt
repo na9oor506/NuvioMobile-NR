@@ -1,14 +1,18 @@
 package com.nuvio.app.features.plugins.cloudstream
 
-import com.lagradost.cloudstream3.MovieSearchResponse
-import com.lagradost.cloudstream3.TvSeriesSearchResponse
+import com.lagradost.cloudstream3.MainAPI
 import com.lagradost.cloudstream3.TvType
+import com.lagradost.cloudstream3.newMovieSearchResponse
+import com.lagradost.cloudstream3.newTvSeriesSearchResponse
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PluginTitleMatchTest {
+    private val testApi = object : MainAPI() {
+        override var name: String = "Test"
+    }
 
     @Test
     fun matchesArabicWrappedMovieTitles() {
@@ -72,20 +76,20 @@ class PluginTitleMatchTest {
 
     @Test
     fun findBestMatchRejectsEpisodeMarkedSeriesResults() {
-        val weCimaEpisode = TvSeriesSearchResponse(
+        val weCimaEpisode = testApi.newTvSeriesSearchResponse(
             name = "مسلسل Breaking Bad الموسم الخامس الحلقة 3 مترجمة",
             url = "https://wecima.diy/ep3",
-            apiName = "We Cima",
             type = TvType.TvSeries,
-            year = 2008,
-        )
-        val englishEpisode = TvSeriesSearchResponse(
+        ) {
+            year = 2008
+        }
+        val englishEpisode = testApi.newTvSeriesSearchResponse(
             name = "Breaking Bad S05E03",
             url = "https://example.com/s05e03",
-            apiName = "Test",
             type = TvType.TvSeries,
-            year = 2008,
-        )
+        ) {
+            year = 2008
+        }
         val matched = ExternalExtensionRunner.findBestMatch(
             results = listOf(weCimaEpisode, englishEpisode),
             candidateTitles = listOf("Breaking Bad"),
@@ -94,13 +98,13 @@ class PluginTitleMatchTest {
         )
         assertNull(matched, "Expected episode-marked series results to be rejected by findBestMatch")
 
-        val babEpisode = TvSeriesSearchResponse(
+        val babEpisode = testApi.newTvSeriesSearchResponse(
             name = "مسلسل باب الحارة الجزء العاشر الحلقة 34",
             url = "https://example.com/bab",
-            apiName = "bristege",
             type = TvType.TvSeries,
-            year = 2006,
-        )
+        ) {
+            year = 2006
+        }
         assertNull(
             ExternalExtensionRunner.findBestMatch(
                 results = listOf(babEpisode),
@@ -113,13 +117,13 @@ class PluginTitleMatchTest {
 
     @Test
     fun findBestMatchAcceptsArabicWrappedMovie() {
-        val larozaMovie = MovieSearchResponse(
+        val larozaMovie = testApi.newMovieSearchResponse(
             name = "فيلم Inception 2010 مترجم HD اون لاين",
             url = "https://laroza1.casa/video.php?vid=YQBzWkhnt",
-            apiName = "LarozaTv",
             type = TvType.Movie,
-            year = 2010,
-        )
+        ) {
+            year = 2010
+        }
         val matched = ExternalExtensionRunner.findBestMatch(
             results = listOf(larozaMovie),
             candidateTitles = listOf("Inception"),
