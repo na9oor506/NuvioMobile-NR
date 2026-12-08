@@ -64,6 +64,7 @@ jobs:
 
           xml_files = sorted(glob.glob("composeApp/build/test-results/testAndroidHostTest/TEST-*.xml"))
           if not xml_files:
+              print("::error title=MissingTestXml::No test result XML files found.")
               print("ERROR: No test result XML files found.", file=sys.stderr)
               sys.exit(1)
 
@@ -94,12 +95,19 @@ jobs:
           if unexpected:
               print(f"UNEXPECTED REGRESSIONS ({len(unexpected)}):", file=sys.stderr)
               for (cls, name), msg in unexpected:
+                  clean_msg = msg.replace("\r", " ").replace("\n", " ")[:400]
+                  print(f"::error title={cls}.{name}::{clean_msg}")
                   print(f"  [FAIL] {cls} > {name}: {msg}", file=sys.stderr)
               sys.exit(1)
 
           if gradle_exit != 0 and not known_seen:
+              print(f"::error title=GradleTestFailed::Gradle exited with {gradle_exit} without recorded known failures.")
               print(f"Gradle exited with {gradle_exit} without recorded known failures.", file=sys.stderr)
               sys.exit(gradle_exit)
 
           print("Zero unexpected test failures.")
+          PY
+
+      - name: Run PluginTitleMatchTest (full distribution)
+        run: ./gradlew -Pnuvio.android.distribution=full :composeApp:testAndroidHostTest --tests "*PluginTitleMatchTest" --stacktrace
           PY
