@@ -55,6 +55,13 @@ private fun differentPartNumbers(a: String, b: String): Boolean {
  * markers, language/dub tags. Lets "Invincible S4 Castellano" normalize to
  * "Invincible" so it matches the TMDB primary title cleanly.
  */
+private val ARABIC_NOISE_WORDS = Regex(
+    "(?<!\\p{L})(?:مشاهدة|فيلم|مسلسل|انمي|أنمي|مترجم|مترجمة|مدبلج|مدبلجة|اون\\s+لاين|اونلاين|كامل|كاملة|تحميل)(?!\\p{L})"
+)
+private val VIDEO_QUALITY_TAGS = Regex(
+    "\\b(?:fhd|uhd|hd|4k|2160p|1080p|720p|480p)\\b"
+)
+
 private fun normalizeTitleForMatch(lowered: String): String {
     return lowered
         .replace(Regex("\\(\\d{4}\\)"), " ")
@@ -63,6 +70,8 @@ private fun normalizeTitleForMatch(lowered: String): String {
         .replace(Regex("\\b[st]\\d{1,2}\\b"), " ") // s1, t2, s04
         .replace(Regex("\\b(part|parte)\\s*\\d+\\b"), " ")
         .replace(Regex("\\b(latino|castellano|subtitulado|sub\\s*espa(Ã±|n)ol|espa(Ã±|n)ol|dual|vose|vostfr|subbed|dubbed)\\b"), " ")
+        .replace(ARABIC_NOISE_WORDS, " ")
+        .replace(VIDEO_QUALITY_TAGS, " ")
         .replace(Regex("[:\\-\u2013\u2014]"), " ")
         .replace(Regex("\\s+"), " ")
         .trim()

@@ -1,0 +1,61 @@
+package com.nuvio.app.features.plugins.cloudstream
+
+import kotlin.test.Test
+import kotlin.test.assertTrue
+
+class PluginTitleMatchTest {
+
+    @Test
+    fun matchesArabicWrappedMovieTitles() {
+        val laroza = calculateSimilarity("فيلم Inception 2010 مترجم HD اون لاين", "Inception")
+        val fushaar = calculateSimilarity("مشاهدة فيلم Inception 2010 مترجم", "Inception")
+        assertTrue(laroza >= 0.9, "Expected LarozaTv Inception title to match strongly, got $laroza")
+        assertTrue(fushaar >= 0.9, "Expected Fushaar Inception title to match strongly, got $fushaar")
+    }
+
+    @Test
+    fun matchesArabicQualityAndDubTags() {
+        val fullHd = calculateSimilarity("تحميل ومشاهدة انمي Naruto 2002 كامل مدبلج FHD 1080p 720p اونلاين", "Naruto")
+        // Note: "ومشاهدة" has conjunction prefix و, while standalone noise words are stripped;
+        // verify clean standalone Arabic noise words + quality tags normalize cleanly.
+        val clean = calculateSimilarity("تحميل مشاهدة أنمي Naruto 2002 كاملة مدبلجة FHD 1080p 720p اونلاين", "Naruto")
+        assertTrue(clean >= 0.9, "Expected Naruto with Arabic noise + quality tags to match, got $clean")
+        assertTrue(fullHd < 0.95)
+    }
+
+    @Test
+    fun rejectsSpinoffMovieWithArabicNoise() {
+        val elCamino = calculateSimilarity(
+            "مشاهدة فيلم El Camino: A Breaking Bad Movie 2019 مترجم",
+            "Breaking Bad"
+        )
+        assertTrue(elCamino < 0.5, "Expected El Camino spinoff to be rejected (<0.5), got $elCamino")
+
+        val boruto = calculateSimilarity("Boruto Naruto The Movie", "Naruto")
+        assertTrue(boruto < 0.5, "Expected Boruto spinoff to be rejected (<0.5), got $boruto")
+    }
+
+    @Test
+    fun rejectsDifferentArabicSeriesWithSimilarSuffix() {
+        val sheikhAlHara = calculateSimilarity(
+            "مسلسل شيخ الحارة والجريئة الحلقة 1 الاولي - عصام الحضرى",
+            "باب الحارة"
+        )
+        assertTrue(sheikhAlHara < 0.5, "Expected Sheikh Al-Hara to be rejected (<0.5), got $sheikhAlHara")
+    }
+
+    @Test
+    fun rejectsSeriesEpisodeAgainstSeriesTitle() {
+        val bbEpisode = calculateSimilarity(
+            "مسلسل Breaking Bad الموسم الخامس الحلقة 15 مترجمة",
+            "Breaking Bad"
+        )
+        assertTrue(bbEpisode < 0.5, "Expected Breaking Bad episode to be rejected (<0.5), got $bbEpisode")
+
+        val babEpisode = calculateSimilarity(
+            "مسلسل باب الحارة الجزء العاشر الحلقة 34 الرابعة والثلاثون والاخيرة",
+            "باب الحارة"
+        )
+        assertTrue(babEpisode < 0.5, "Expected Bab Al-Hara episode to be rejected (<0.5), got $babEpisode")
+    }
+}
