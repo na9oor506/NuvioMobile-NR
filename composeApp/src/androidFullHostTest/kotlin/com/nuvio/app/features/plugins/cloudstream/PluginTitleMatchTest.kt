@@ -1,6 +1,11 @@
 package com.nuvio.app.features.plugins.cloudstream
 
+import com.lagradost.cloudstream3.MovieSearchResponse
+import com.lagradost.cloudstream3.TvSeriesSearchResponse
+import com.lagradost.cloudstream3.TvType
 import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PluginTitleMatchTest {
@@ -63,5 +68,64 @@ class PluginTitleMatchTest {
             "باب الحارة"
         )
         assertTrue(babEpisode < 0.5, "Expected Bab Al-Hara episode to be rejected (<0.5), got $babEpisode")
+    }
+
+    @Test
+    fun findBestMatchRejectsEpisodeMarkedSeriesResults() {
+        val weCimaEpisode = TvSeriesSearchResponse(
+            name = "مسلسل Breaking Bad الموسم الخامس الحلقة 3 مترجمة",
+            url = "https://wecima.diy/ep3",
+            apiName = "We Cima",
+            type = TvType.TvSeries,
+            year = 2008,
+        )
+        val englishEpisode = TvSeriesSearchResponse(
+            name = "Breaking Bad S05E03",
+            url = "https://example.com/s05e03",
+            apiName = "Test",
+            type = TvType.TvSeries,
+            year = 2008,
+        )
+        val matched = ExternalExtensionRunner.findBestMatch(
+            results = listOf(weCimaEpisode, englishEpisode),
+            candidateTitles = listOf("Breaking Bad"),
+            targetYear = 2008,
+            mediaType = "series",
+        )
+        assertNull(matched, "Expected episode-marked series results to be rejected by findBestMatch")
+
+        val babEpisode = TvSeriesSearchResponse(
+            name = "مسلسل باب الحارة الجزء العاشر الحلقة 34",
+            url = "https://example.com/bab",
+            apiName = "bristege",
+            type = TvType.TvSeries,
+            year = 2006,
+        )
+        assertNull(
+            ExternalExtensionRunner.findBestMatch(
+                results = listOf(babEpisode),
+                candidateTitles = listOf("Bab Al-Hara", "باب الحارة"),
+                targetYear = 2006,
+                mediaType = "series",
+            ),
+        )
+    }
+
+    @Test
+    fun findBestMatchAcceptsArabicWrappedMovie() {
+        val larozaMovie = MovieSearchResponse(
+            name = "فيلم Inception 2010 مترجم HD اون لاين",
+            url = "https://laroza1.casa/video.php?vid=YQBzWkhnt",
+            apiName = "LarozaTv",
+            type = TvType.Movie,
+            year = 2010,
+        )
+        val matched = ExternalExtensionRunner.findBestMatch(
+            results = listOf(larozaMovie),
+            candidateTitles = listOf("Inception"),
+            targetYear = 2010,
+            mediaType = "movie",
+        )
+        assertEquals(larozaMovie, matched)
     }
 }

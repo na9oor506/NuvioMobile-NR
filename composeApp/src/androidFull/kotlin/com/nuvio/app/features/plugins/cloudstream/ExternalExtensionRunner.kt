@@ -687,7 +687,7 @@ object ExternalExtensionRunner {
         return explicit ?: extractYearFromTextOrUrl(result.name, result.url)
     }
 
-    private fun findBestMatch(
+    internal fun findBestMatch(
         results: List<SearchResponse>,
         candidateTitles: List<String>,
         targetYear: Int?,
@@ -701,9 +701,13 @@ object ExternalExtensionRunner {
         // TV target. Require near-exact title for these to prevent false positives
         // like MundoDonghua matching "The Invincible" for the "Invincible" series.
         val catchAllTvTypes = setOf(TvType.Anime, TvType.OVA, TvType.AsianDrama)
+        val targetHasEpisodeMarker = candidateTitles.any { hasEpisodeMarker(it) }
 
         return results
             .mapNotNull { result ->
+                if (!targetHasEpisodeMarker && hasEpisodeMarker(result.name)) {
+                    return@mapNotNull null
+                }
                 val resultType = result.type
                 val resultYear = getSearchResponseYear(result)
                 val normalizedResultName = stripTrailingYearForMatching(result.name)

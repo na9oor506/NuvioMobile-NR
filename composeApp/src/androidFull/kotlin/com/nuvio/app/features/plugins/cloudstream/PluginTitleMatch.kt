@@ -1,4 +1,4 @@
-﻿package com.nuvio.app.features.plugins.cloudstream
+package com.nuvio.app.features.plugins.cloudstream
 
 private val PART_NUMBER = Regex("\\b(?:part|parte)\\s*(\\d+)\\b")
 
@@ -61,6 +61,12 @@ private val ARABIC_NOISE_WORDS = Regex(
 private val VIDEO_QUALITY_TAGS = Regex(
     "\\b(?:fhd|uhd|hd|4k|2160p|1080p|720p|480p)\\b"
 )
+private val EPISODE_MARKER = Regex(
+    "(?<!\\p{L})(?:الحلقة|حلقة|الحلقه|حلقه)(?!\\p{L})\\s*\\d+|\\b(?:episode|ep)\\.?\\s*\\d+\\b|\\bs\\d{1,2}\\s*e\\d{1,3}\\b",
+    RegexOption.IGNORE_CASE,
+)
+
+internal fun hasEpisodeMarker(title: String): Boolean = EPISODE_MARKER.containsMatchIn(title)
 
 private fun normalizeTitleForMatch(lowered: String): String {
     return lowered
